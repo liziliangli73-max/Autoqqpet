@@ -8,9 +8,9 @@
 学习、打工、冒险、喂食洗澡，按你的意思安排，在你自己的手机 QQ 里自己跑。</p>
 
 <p align="center">
-  <a href="https://github.com/Xposed-Modules-Repo/com.juwanh.autoqqpet/releases/latest"><b>下载最新版</b></a>
+  <a href="https://github.com/liziliangli73-max/Autoqqpet/commits/update/maintenance-2026-11"><b>本复刻的改动</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Xposed-Modules-Repo/com.juwanh.autoqqpet/releases">更新日志</a>
+  <a href="https://github.com/Juwan-Hwang/Autoqqpet">原项目</a>
   &nbsp;·&nbsp;
   <a href="LICENSE.md">源码许可</a>
   &nbsp;·&nbsp;
@@ -20,12 +20,26 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Xposed-Modules-Repo/com.juwanh.autoqqpet/releases/latest"><img src="https://img.shields.io/github/v/release/Xposed-Modules-Repo/com.juwanh.autoqqpet" alt="最新版本"></a>
-  <a href="https://github.com/Xposed-Modules-Repo/com.juwanh.autoqqpet/releases"><img src="https://img.shields.io/github/downloads/Xposed-Modules-Repo/com.juwanh.autoqqpet/total" alt="总下载量"></a>
+  <img src="https://img.shields.io/badge/基于-官方%202.2.1%20源码-8899BB" alt="基于官方 2.2.1 源码">
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84" alt="Android 8.0 以上">
   <img src="https://img.shields.io/badge/LSPosed-模块-009688" alt="LSPosed 模块">
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/源码许可-PolyForm%20Noncommercial%201.0.0-8899BB" alt="源码许可：PolyForm Noncommercial 1.0.0"></a>
 </p>
+
+---
+
+> **这个仓库是复刻（fork）。**
+>
+> 原项目 [Juwan-Hwang/Autoqqpet](https://github.com/Juwan-Hwang/Autoqqpet) 由 Juwan Hwang 开发，2026 年以 2.2.1 源码公开后作者不再积极维护。
+> 本仓库由 [liziliangli73-max](https://github.com/liziliangli73-max) 复刻并继续维护（分支 `update/maintenance-2026-11`）。
+> 下面「先读这几句」里的条款沿用原作者；本复刻的改动与问题请提到本仓库。
+>
+> **相对原版 2.2.1 的改动**（逐条见提交记录）：
+>
+> 1. **广告组件不再写死混淆类名。** 原版把 `au2.i` / `cu2.b` / `kt2.a` 这些混淆名硬编码，QQ 一改版整个激励视频能力就静默失效（只回一句「QQ 版本可能已变」）。现在已知类名仍作快速路径，命中不了就按方法形状在宿主 dex 里发现。
+> 2. **保活服务不再常驻持锁。** 原版启动就 `PARTIAL_WAKE_LOCK` 并在每 15 秒的刷新里续期，托管开着期间 CPU 永不深睡（一天耗电可达 350%）。现在只在真动手时短时持锁，检查间隔按健康度自适应（健康 60s / 不健康 15s），常驻通知状态没变就不重发。
+> 3. **包名可从 `applicationId` 派生。** `./gradlew assembleRelease -PappId=io.github.<你>.autoqqpet` 一条命令换名，权限名与跨进程广播的 `setPackage` 跟着走，能与官方包共存。
+> 4. **新增「隐藏职业优先」目标。** 目标是偏科倍率（主属性 ≥ 2.4 × 其余两项之和），不是主属性绝对值：只上目标属性的课（随机课按 1/3 计），读三属性后**自动挑最快解锁的那条路**，逐条解锁、解锁后自动切下一条，三条全解锁才转去赚钱。解锁检测优先读游戏返回值（`0x9b60` 职业列表 statusCode、`0x9b62` 服务器门槛），读不到才退回公式估算并在界面标明「可能不准」。
 
 ---
 
@@ -34,7 +48,7 @@
 > 1. **完全免费。** 没有内购、会员、广告，也不收集任何数据。向你收费、卖“激活码”“内部版”的，都是别人二次打包的。
 > 2. **风险自负。** 它调用手机 QQ 自己的宠物接口，属于非官方自动化。平台可能限制功能或封号，通常无法申诉。请只在你自己的账号与设备上使用。
 > 3. **与腾讯无关。** 本项目不是官方产品，也没有获得任何授权或背书。
-> 4. **不再积极维护。** 源码按现状提供，作者基本不再改动代码；Issue 不保证回复，PR 不保证合并。
+> 4. **原仓库不再积极维护。** 原作者已基本不再改动代码，Issue / PR 不保证处理；这是本仓库复刻并继续维护的原因。
 
 ---
 
