@@ -37,6 +37,24 @@ object PauseGate {
     }
 
     /**
+     * 求解器的时间上界（当天第几分钟）。夜间暂停开着时，工作只能排到**下一次暂停开始**为止，
+     * 否则「预计最终金币 / 任务数」会按全天不停算，虚高（2026-12-01 用户报）。
+     *
+     * @return 上界分钟数；0 表示当前就在暂停窗口内（不该排任何工作）。不限则 1440（24:00）。
+     */
+    fun planningEndMin(nowMin: Int, startMin: Int, endMin: Int, nightOn: Boolean): Int {
+        if (!nightOn || startMin == endMin) return 1440
+        val inWindowNow = when {
+            startMin < endMin -> nowMin >= startMin && nowMin < endMin
+            else -> nowMin >= startMin || nowMin < endMin
+        }
+        if (inWindowNow) return 0
+        // 下一次暂停开始（今天还没到就今天，否则明天=1440 截止）
+        val nextStart = if (nowMin < startMin) startMin else 1440
+        return minOf(1440, nextStart)
+    }
+
+    /**
      * @param screenOn 息屏暂停开关；[nightOn] 夜间暂停开关（任一生效即暂停，同时生效取并集）
      * @param nightStartMin / [nightEndMin] 夜间时段起止（当天第几分钟，来自设置）
      * @param interactive 屏幕当前是否亮着（QQ 进程侧 PowerManager.isInteractive）

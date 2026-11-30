@@ -88,6 +88,8 @@ class AutoRunner(
         private const val ADV_NOGOLD_STREAK = 30
         /** 加成道具连败暂停：连续几次算失败、暂停多久（2026-12-01 用户要求防反复失败/风控）。 */
         private const val ITEM_FAIL_LIMIT = 3
+        /** 求解器单类候选保留上限（剪枝用，见 pruneCourses/pruneJobs）。 */
+        private const val CAND_KEEP = 6
         private const val ITEM_FAIL_COOLDOWN_MS = 30 * 60 * 1000L
         /** 照顾单轮最多连续补几次（一颗饼干/一块香皂只 +10，与 CareManager.careUntil 的 MAX_ACTIONS 同口径）。 */
         private const val CARE_MAX_ACTIONS = 30
@@ -878,8 +880,14 @@ class AutoRunner(
         // （见下方 hireGold）；次数到上限后恢复自做价。雇人不花钱，不看金币留底。
         val hirePriced = config.autoHireFriend &&
             (config.hireMaxPerDay < 0 || daily.count("hire") < config.hireMaxPerDay)
+        // 夜间暂停开着时，工作只能排到下一次暂停开始；否则预计值按全天不停算会虚高（2026-12-01）。
+        val nowMin = lt.hour * 60 + lt.minute
+        val planEndMin = PauseGate.planningEndMin(
+            nowMin, config.nightPauseStartMin, config.nightPauseEndMin, config.nightPauseOn,
+        )
         return OptimalPlanner.Input(
             goal = goal,
+            endMin = planEndMin,
             studyMinFactor = when (config.studyBrake) { "full" -> 0.99; "no10" -> 0.24; else -> 0.0 },
             nowMin = lt.hour * 60 + lt.minute,
             fatigueMin = snap.fatigueMin,
@@ -887,7 +895,7 @@ class AutoRunner(
             dayStartGold = daily.goldStart().takeIf { it >= 0 } ?: snap.gold,
             reserveGold = config.goldReserve,
             lossBudget = config.attrLossBudget,
-            courses = snap.courses.filter { it.canDo }.map { c ->
+            courses = pruneCourses(snap.courses.filter { it.canDo }.map { c ->
                 // 课程权重：ATTR 与 HIDDEN 都用「目标主属性」这一套（副属性 0、随机 1/3）。
                 // 两者的差别不在权重公式，而在**解锁之后要不要继续上**——
                 // 见 solverDecision 里 HIDDEN 的「已解锁就停止堆属性」分支。
@@ -896,8 +904,8 @@ class AutoRunner(
                     targetGain = c.attrGain * HiddenCareer.gainWeight(c.attr, studyTargetAttr(snap)),
                     fee = c.fee, staminaCost = c.staminaCost, cleanCost = c.cleanCost, durationMin = c.durationMin,
                 )
-            },
-            jobs = snap.jobs.filter { it.canDo }.map { j ->
+            }),
+            jobs = pruneJobs(snap.jobs.filter { it.canDo }.map { j ->
                 // 雇佣价 = 目录本金 + 今日所选好友在该岗位的加成上限（两个数都是服务器标的，
                 // 上限由挑人时记进 daily.bonusCaps）；上限还没记到先按本金算——加成只多不少，
                 // 不会低估到自做以下。目录本金也没有时才退回雇佣实收学习值（hc 键、h 键兜底）。
@@ -914,8 +922,8 @@ class AutoRunner(
                     points = OptimalPlanner.jobPoints(j.points, hirePoints),
                     staminaCost = j.staminaCost, cleanCost = j.cleanCost, durationMin = j.durationMin,
                 )
-            },
-            adventures = advs,
+            }),
+            adventures = pruneAdventures(advs),
             advPoolLeft = poolLeft,
             biscuitPrice = config.biscuitPrice, soapPrice = config.soapPrice,
         )
@@ -1005,6 +1013,38 @@ class AutoRunner(
             courses = if (studyHit) emptyList() else snap.courses,
             jobs = if (workHit) emptyList() else snap.jobs,
         )
+    }
+
+    /**
+     * 剪枝（2026-12-01，用户报「每次都搜索触顶」）：候选太多会让 DP 在 3 秒预算内算不完，
+     * 退化成贪心解。这里只保留**单位时间收益最高的前若干项**，把状态空间压下来；
+     * 被剪掉的都是明显更差的档，不影响解的质量，但常能让 DP 真正算完。
+     */
+    private fun pruneCourses(all: List<OptimalPlanner.CourseIn>): List<OptimalPlanner.CourseIn> {
+        if (all.size <= CAND_KEEP) return all
+        val kept = all.sortedByDescending { c -> if (c.durationMin <= 0) -1.0 else c.targetGain / c.durationMin }
+            .take(CAND_KEEP)
+        log("✂️ 课程候选 ${all.size}→${kept.size}（按时属性/分钟截断）")
+        return kept
+    }
+
+    private fun pruneJobs(all: List<OptimalPlanner.JobIn>): List<OptimalPlanner.JobIn> {
+        if (all.size <= CAND_KEEP) return all
+        fun rate(j: OptimalPlanner.JobIn): Double = when {
+            j.durationMin <= 0 -> -1.0
+            j.incomeKnown -> j.income / j.durationMin
+            else -> j.points / j.durationMin      // 收入未知的按工分排（还要先跑出数据）
+        }
+        val kept = all.sortedByDescending(::rate).take(CAND_KEEP)
+        log("✂️ 岗位候选 ${all.size}→${kept.size}（按收益/分钟截断）")
+        return kept
+    }
+
+    private fun pruneAdventures(all: List<OptimalPlanner.AdventureIn>): List<OptimalPlanner.AdventureIn> {
+        if (all.size <= 3) return all
+        val kept = all.sortedByDescending { a -> if (a.cycleMin <= 0) -1.0 else a.evGold / a.cycleMin }.take(3)
+        log("✂️ 冒险候选 ${all.size}→${kept.size}（按期望金币/分钟截断）")
+        return kept
     }
 
     private fun decideAdventureOnly(snap: Snapshot): Decision {
