@@ -694,6 +694,33 @@ class AutoRunner(
     }
 
     /**
+     * 隐藏职业优先：本轮该练哪条路，并**顺手把已解锁的记下来、自动切下一个**。
+     *
+     * 流程：
+     *  1. 用当前属性补记"已经解锁但没记上"的路线（用户可能在官方界面自己练到了）；
+     *  2. 已解锁集合更新后，在**还没解锁**的路线里挑 gap 最小的那条；
+     *  3. 全都解锁完了返回 null —— 调用方据此转去赚钱。
+     *
+     * 为什么要持久化已解锁集合（[io.github.juwanhwang.autoqqpet.pet.DailyStore.hiddenDone]）：
+     * 解锁后副属性继续涨会让那条路的倍率掉回 2.4 以下，只看当前倍率会误判成"没解锁"、
+     * 又回去练它，在两条路之间来回震荡。属性只涨不跌，但"解锁过"必须记。
+     */
+    private fun hiddenTargetFor(attrs: io.github.juwanhwang.autoqqpet.pet.Attributes): Attr? {
+        var done = daily.hiddenDone()
+        val fresh = HiddenProgress.detectUnlocked(attrs) - done
+        if (fresh.isNotEmpty()) {
+            fresh.forEach { daily.addHiddenDone(it) }
+            done = done + fresh
+            log("🏆 检测到隐藏职业已解锁：" + fresh.joinToString("、") { it.careerName } +
+                "（属性 力量${attrs.strength}/智力${attrs.intel}/魅力${attrs.charm}）")
+        }
+        val next = HiddenProgress.nextLine(attrs, done)
+        view.hiddenLine = next
+        view.hiddenDone = done
+        return next?.attr
+    }
+
+    /**
      * 本轮学习的目标属性。
      *
      * 三种口径：
@@ -707,7 +734,7 @@ class AutoRunner(
     private fun studyTargetAttr(snap: Snapshot): Attr =
         if (config.autoGoal == AutoGoal.HIDDEN) {
             val attrs = view.attrs
-            val picked = attrs?.let { HiddenCareer.pickTarget(it) } ?: config.targetAttr
+            val picked = attrs?.let { hiddenTargetFor(it) } ?: config.targetAttr
             // 写回视图供快照/界面显示（这一挡用户看不到"练哪个"选择器，得能核对实际选了谁）
             view.hiddenTarget = attrCn(picked)
             picked
@@ -717,25 +744,26 @@ class AutoRunner(
 
     /** 最优调度（adv_mode=auto）：把实时快照喂给求解器，只执行最优计划的第一步；求解异常时退回旧逻辑。 */
     private fun solverDecision(snap: Snapshot): Decision {
-        // 隐藏职业优先：解锁是**门槛型**目标，过了就不再产生价值。
-        // 解锁之后继续买课堆主属性是纯浪费（多 1 点主属性对"已解锁"没有任何作用），
-        // 而学费是实钱。所以这里直接转成「金币优先」的求解——目标从"堆属性"切到"赚钱"，
-        // 并且**当天不再改回来**（属性不会再掉，重解也还是已解锁）。
-        // 解锁判定要看得到三属性；读不到（还没读属性）就按未解锁走，不冒险跳过。
+        // 隐藏职业优先：一条一条解锁（用户 2026-11-30 要求「解锁完自动切下一个」）。
+        // 只有在**三条全解锁完**之后才转去赚钱——那时继续堆属性才是纯浪费。
+        // 单条解锁后立刻换下一条，练的属性跟着换（见 hiddenTargetFor）。
         if (config.autoGoal == AutoGoal.HIDDEN) {
             val attrs = view.attrs
-            val target = studyTargetAttr(snap)
-            if (attrs != null && HiddenCareer.unlocked(attrs, target)) {
-                val ratio = HiddenCareer.ratio(attrs, target)
-                return solverDecisionFor(snap, AutoGoal.GOLD,
-                    "最优调度[隐藏职业优先]：已解锁（${attrCn(target)} ${attrs.of(target)} ÷ 其余 ${attrs.power - attrs.of(target)} = " +
-                        "${"%.2f".format(ratio)} ≥ ${HiddenCareer.DEFAULT_RATIO}），转去赚钱")
-            }
             if (attrs != null) {
-                // 自动挑路的结果进日志：用户看不到"选了哪个"，得能核对为什么练这条
+                // studyTargetAttr 内部会补记已解锁、挑下一条并写 view.hiddenLine/hiddenDone
+                val target = studyTargetAttr(snap)
+                val line = view.hiddenLine
+                if (line == null) {
+                    // 三条全解锁 → 转赚钱（目标从"堆属性"切到"赚钱"，当天不再改回来）
+                    val done = view.hiddenDone
+                    return solverDecisionFor(snap, AutoGoal.GOLD,
+                        "最优调度[隐藏职业优先]：隐藏职业已全解锁（${done.joinToString("、") { it.careerName }}），转去赚钱")
+                }
                 val g = HiddenCareer.gap(attrs, target)
-                log("🎯 隐藏职业优先：自动选「${attrCn(target)}」（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}，" +
-                    "这条还差 $g 点主属性解锁，是三条路里最快的）")
+                val doneTxt = view.hiddenDone.takeIf { it.isNotEmpty() }
+                    ?.joinToString("、") { it.careerName }?.let { "（已解锁：$it）" } ?: ""
+                log("🎯 隐藏职业优先：练「${attrCn(target)}」→ ${line.careerName}$doneTxt，" +
+                    "还差 $g 点（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}）")
             }
         }
         return solverDecisionFor(snap, config.autoGoal, null)

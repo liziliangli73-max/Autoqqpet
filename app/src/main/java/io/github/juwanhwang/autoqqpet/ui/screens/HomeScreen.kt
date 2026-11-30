@@ -277,12 +277,28 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
                                 AnimatedVisibility(visible = snap.autoGoal == "hidden") {
                                     Column {
                                         Spacer(Modifier.height(Space.sm))
-                                        SectionLabel("练哪个（自动挑）")
+                                        SectionLabel("隐藏职业进度（自动）")
+                                        // 三条路逐条解锁：一条到手立刻换下一条，三条全解锁完才转去赚钱。
+                                        val names = mapOf("STRENGTH" to "武术家", "INTEL" to "造梦师", "CHARM" to "大明星")
+                                        val order = listOf("STRENGTH", "INTEL", "CHARM")
+                                        val lineText = order.joinToString("  ") { key ->
+                                            when {
+                                                key in snap.hiddenDone -> "${names[key]}✓"
+                                                key == snap.hiddenLine -> "${names[key]}←练"
+                                                else -> names[key].orEmpty()
+                                            }
+                                        }
+                                        FadingText(lineText, AevumType.caption, c.inkMuted,
+                                            modifier = Modifier.padding(horizontal = Space.xs))
+                                        Spacer(Modifier.height(Space.xs))
                                         FadingText(
-                                            if (snap.hiddenTarget.isNotEmpty())
-                                                "当前自动练「${snap.hiddenTarget}」——三条路里解锁最快的那条。"
-                                            else
-                                                "等读到三属性后自动挑（力量 / 智力 / 魅力里挑最快解锁的那条）。",
+                                            when {
+                                                snap.hiddenLine.isEmpty() && snap.hiddenDone.isNotEmpty() ->
+                                                    "三个隐藏职业都解锁了，现在转去赚钱。"
+                                                snap.hiddenTarget.isNotEmpty() ->
+                                                    "当前练「${snap.hiddenTarget}」（解锁最快的那条）；到手后自动换下一条。"
+                                                else -> "等读到三属性后自动挑。"
+                                            },
                                             AevumType.caption, c.inkMuted,
                                             modifier = Modifier.padding(horizontal = Space.xs),
                                         )

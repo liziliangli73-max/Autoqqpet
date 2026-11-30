@@ -46,6 +46,10 @@ class RunnerView {
      * 它只拿到快照里的三属性，不知道"读不到时回退到设置"这条规则。
      */
     @Volatile var hiddenTarget: String = ""
+    /** 隐藏职业优先当前在练的路线（null=三条全解锁完，转赚钱）；界面显示进度用。 */
+    @Volatile var hiddenLine: io.github.juwanhwang.autoqqpet.optimizer.HiddenLine? = null
+    /** 已解锁的路线集合（快照给界面显示"哪几个打勾了"）。 */
+    @Volatile var hiddenDone: Set<io.github.juwanhwang.autoqqpet.optimizer.HiddenLine> = emptySet()
     /** 0x9abe 今日经验。 */
     @Volatile var exp: DailyExp? = null
     @Volatile var expAt: Long = 0

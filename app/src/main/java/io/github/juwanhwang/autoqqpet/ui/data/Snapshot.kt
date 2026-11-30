@@ -146,6 +146,10 @@ data class PetSnapshot(
      * 由 QQ 进程算好写进快照：UI 进程只拿到三属性，算不出"读不到时回退设置"的结果。
      */
     val hiddenTarget: String = "",
+    /** 隐藏职业优先：当前在练的路线（STRENGTH/INTEL/CHARM），空=三条全解锁完转赚钱。 */
+    val hiddenLine: String = "",
+    /** 隐藏职业优先：已解锁的路线列表。 */
+    val hiddenDone: List<String> = emptyList(),
 ) {
     companion object {
         val EMPTY = PetSnapshot(

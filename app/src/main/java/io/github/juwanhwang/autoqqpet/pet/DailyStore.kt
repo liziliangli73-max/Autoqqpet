@@ -1462,6 +1462,34 @@ class DailyStore(context: Context) {
     /** 记下下一次轮到的属性序号。 */
     fun setStudyRotationNext(i: Int) { prefs.edit().putInt("study.rot", i).apply() }
 
+    // —— 隐藏职业：已解锁的路线（跨天保留，不随日账本清）——
+    /**
+     * 已解锁的隐藏职业路线（`STRENGTH,INTEL,...` 形式的枚举名串）。
+     *
+     * 为什么要单独记、不能靠当前倍率反推：解锁是一次性事件，之后副属性继续涨会让那条路的
+     * 倍率掉回 2.4 以下；只看倍率就会误判成"没解锁"、又回去练它，来回震荡。
+     * 属性只涨不跌，但"解锁过"这个事实必须记下来。
+     */
+    fun hiddenDone(): Set<io.github.juwanhwang.autoqqpet.optimizer.HiddenLine> {
+        val raw = prefs.getString("hidden.done", "") ?: return emptySet()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',').mapNotNull { n ->
+            io.github.juwanhwang.autoqqpet.optimizer.HiddenLine.entries.firstOrNull { it.name == n.trim() }
+        }.toSet()
+    }
+
+    fun setHiddenDone(done: Set<io.github.juwanhwang.autoqqpet.optimizer.HiddenLine>) {
+        prefs.edit().putString("hidden.done", done.joinToString(",") { it.name }).apply()
+    }
+
+    /** 记一条新解锁（已存在则无变化）；返回是否真的新增。 */
+    fun addHiddenDone(line: io.github.juwanhwang.autoqqpet.optimizer.HiddenLine): Boolean {
+        val cur = hiddenDone()
+        if (line in cur) return false
+        setHiddenDone(cur + line)
+        return true
+    }
+
     /** 摘掉记号（不留已判完记录）：开关关掉时用，别让旧记号在重开后诈尸。 */
     fun clearWeatherCheck() {
         if (prefs.contains("pend.weather")) prefs.edit().remove("pend.weather")

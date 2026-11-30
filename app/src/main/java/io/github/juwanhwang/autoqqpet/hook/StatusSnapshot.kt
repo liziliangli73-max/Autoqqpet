@@ -142,6 +142,9 @@ object StatusSnapshot {
             // 界面要显示"现在练的是哪个"就必须拿到这个值——UI 进程算不了，
             // 它只能从 pet.attrs 反推，而"挑中"还受"读不到属性时回退"的影响。
             .put("hidden_target", v.hiddenTarget)
+            // 隐藏职业进度：在练哪条、哪几条已解锁（界面显示"武术家 ✓ / 造梦师 进行中"）
+            .put("hidden_line", v.hiddenLine?.name ?: "")
+            .put("hidden_done", JSONArray().apply { v.hiddenDone.forEach { put(it.name) } })
             .put("summary", cfg.summary())
             .put("settings_at", rt.settings()?.getLong(io.github.juwanhwang.autoqqpet.store.SettingsStamp.KEY, 0L) ?: 0L))
         return o.toString()

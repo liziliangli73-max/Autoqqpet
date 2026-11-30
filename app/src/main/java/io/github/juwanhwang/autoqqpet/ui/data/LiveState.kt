@@ -193,6 +193,8 @@ class LiveState(context: Context) {
             // 隐藏职业优先实际挑中的属性：由 QQ 进程算好放进快照（config.hidden_target），
             // UI 进程只负责显示，不自己算——它没有"读不到属性就回退"这条规则。
             hiddenTarget = full?.config?.hiddenTarget.orEmpty(),
+            hiddenLine = full?.config?.hiddenLine.orEmpty(),
+            hiddenDone = full?.config?.hiddenDone.orEmpty(),
             status = status,
             lastHeartbeatAt = hbAt,
             nextWakeAt = StatusStore.nextWakeAt,

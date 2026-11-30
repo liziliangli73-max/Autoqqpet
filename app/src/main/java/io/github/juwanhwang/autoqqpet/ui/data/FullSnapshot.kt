@@ -74,6 +74,10 @@ data class FullSnapshot(
         val hireAlertOn: Boolean?,
         /** 隐藏职业优先实际挑中的主属性（"力量"/"智力"/"魅力"）；空=没挑。 */
         val hiddenTarget: String? = null,
+        /** 隐藏职业优先当前在练的路线（STRENGTH/INTEL/CHARM）；空=三条全解锁完，转赚钱。 */
+        val hiddenLine: String? = null,
+        /** 已解锁的路线（STRENGTH/INTEL/CHARM）。 */
+        val hiddenDone: List<String> = emptyList(),
     )
 
     @Immutable
@@ -183,6 +187,10 @@ data class FullSnapshot(
             recallMode = o.str("recall_mode"),
             hireAlertOn = if (o.has("hire_alert_on")) o.optBoolean("hire_alert_on") else null,
             hiddenTarget = o.str("hidden_target"),
+            hiddenLine = o.str("hidden_line"),
+            hiddenDone = o.optJSONArray("hidden_done")?.let { arr ->
+                (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+            } ?: emptyList(),
         )
 
         private fun pet(o: JSONObject) = PetValues(

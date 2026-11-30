@@ -123,3 +123,78 @@ fun HiddenCareer.pickTarget(attrs: Attributes, ratio: Double = DEFAULT_RATIO): A
         )
         ?.first
 }
+
+/**
+ * 已解锁的隐藏职业路线（2026-11-30，用户要求「解锁完自动切下一个」）。
+ *
+ * 【为什么必须持久化】解锁是一次性事件，但三属性会继续涨——解锁后如果只靠"当前倍率 ≥ 2.4"
+ * 判断，下一条路的判定会被已解锁那条的属性污染，而且"已经解锁过"这个事实本身
+ * 不能从属性反推（属性只涨不跌，但倍率会因为副属性上涨而回落）。所以解锁状态单独记。
+ *
+ * 【为什么不能只记倍率】解锁后继续练下一条路时，已解锁那条的主属性还在涨（如果课程重叠），
+ * 或者副属性上涨让它的倍率掉回 2.4 以下——那时若只看当前倍率，会误判成"没解锁"、
+ * 又回去练它，来回震荡。记下来就不会。
+ */
+enum class HiddenLine(val attr: Attr, val careerName: String) {
+    STRENGTH(Attr.STRENGTH, "武术家"),
+    INTEL(Attr.INTEL, "造梦师"),
+    CHARM(Attr.CHARM, "大明星");
+
+    companion object {
+        fun of(a: Attr): HiddenLine? = entries.firstOrNull { it.attr == a }
+        /** 全部路线，顺序固定（力量→智力→魅力），保证同输入同结果。 */
+        fun all(): List<HiddenLine> = entries.toList()
+    }
+}
+
+/**
+ * 隐藏职业路线的进度管理器：判断哪条已解锁、下一条该练哪个。
+ *
+ * 纯逻辑，已解锁集合由调用方传入/保存（QQ 进程侧落在 DailyStore）。
+ */
+object HiddenProgress {
+
+    /**
+     * 挑下一个要练的路线。
+     *
+     * @param done 已确认解锁的路线
+     * @return 下一条要练的；**全都解锁完了返回 null**（调用方据此转去赚钱）
+     *
+     * 选择口径与单条时一致：在**尚未解锁**的路线里挑 gap 最小的；
+     * 并列时主属性高者优先，再并列按 力量→智力→魅力 固定顺序。
+     */
+    fun nextLine(attrs: Attributes, done: Set<HiddenLine>, ratio: Double = HiddenCareer.DEFAULT_RATIO): HiddenLine? {
+        val remaining = HiddenLine.all().filter { it !in done }
+        if (remaining.isEmpty()) return null
+        return remaining
+            .map { it to HiddenCareer.gap(attrs, it.attr, ratio) }
+            .minWithOrNull(
+                compareBy<Pair<HiddenLine, Long>> { it.second }
+                    .thenByDescending { attrs.of(it.first.attr) },
+            )
+            ?.first
+    }
+
+    /**
+     * 按当前属性判定哪些路线**已经**解锁（用于补记：用户可能在官方界面自己练到了）。
+     * 只补记倍率确实够的；公式不可信（总量不足）时不补记，避免误判。
+     */
+    fun detectUnlocked(attrs: Attributes, ratio: Double = HiddenCareer.DEFAULT_RATIO): Set<HiddenLine> {
+        if (!HiddenCareer.formulaReliable(attrs)) return emptySet()
+        return HiddenLine.all().filter { HiddenCareer.unlocked(attrs, it.attr, ratio) }.toSet()
+    }
+
+    /** 进度文案（日志/界面用）：`武术家 ✓ / 造梦师 ✓ / 大明星 进行中` */
+    fun describe(attrs: Attributes, done: Set<HiddenLine>, current: HiddenLine?): String =
+        HiddenLine.all().joinToString(" / ") { line ->
+            when {
+                line in done -> "${line.careerName} ✓"
+                line == current -> "${line.careerName} 进行中（还差 ${HiddenCareer.gap(attrs, line.attr)} 点${attrName(line.attr)}）"
+                else -> line.careerName
+            }
+        }
+
+    private fun attrName(a: Attr): String = when (a) {
+        Attr.STRENGTH -> "力量"; Attr.INTEL -> "智力"; Attr.CHARM -> "魅力"; else -> "属性"
+    }
+}
