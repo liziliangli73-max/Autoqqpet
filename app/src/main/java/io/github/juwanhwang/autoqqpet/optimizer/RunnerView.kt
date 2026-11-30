@@ -40,6 +40,12 @@ class RunnerView {
     /** 0x9b62 三属性总量（每小时读一次）。 */
     @Volatile var attrs: Attributes? = null
     @Volatile var attrsAt: Long = 0
+    /**
+     * 隐藏职业优先下**实际挑中**的主属性（中文，如"力量"）；空 = 没挑（不是这一挡，或还没读到属性）。
+     * 由 AutoRunner 每轮决策时写，界面靠它显示"现在练的是哪个"——UI 进程算不出这个值：
+     * 它只拿到快照里的三属性，不知道"读不到时回退到设置"这条规则。
+     */
+    @Volatile var hiddenTarget: String = ""
     /** 0x9abe 今日经验。 */
     @Volatile var exp: DailyExp? = null
     @Volatile var expAt: Long = 0

@@ -72,6 +72,8 @@ data class FullSnapshot(
         val recallOn: Boolean?,
         val recallMode: String?,
         val hireAlertOn: Boolean?,
+        /** 隐藏职业优先实际挑中的主属性（"力量"/"智力"/"魅力"）；空=没挑。 */
+        val hiddenTarget: String? = null,
     )
 
     @Immutable
@@ -180,6 +182,7 @@ data class FullSnapshot(
             recallOn = if (o.has("recall_on")) o.optBoolean("recall_on") else null,
             recallMode = o.str("recall_mode"),
             hireAlertOn = if (o.has("hire_alert_on")) o.optBoolean("hire_alert_on") else null,
+            hiddenTarget = o.str("hidden_target"),
         )
 
         private fun pet(o: JSONObject) = PetValues(

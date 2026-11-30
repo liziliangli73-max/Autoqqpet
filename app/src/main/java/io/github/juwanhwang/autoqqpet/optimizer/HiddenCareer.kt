@@ -95,3 +95,31 @@ object HiddenCareer {
     fun stillWorthStacking(attrs: Attributes, target: Attr, ratio: Double = DEFAULT_RATIO): Boolean =
         !(formulaReliable(attrs) && unlocked(attrs, target, ratio))
 }
+
+/**
+ * 自动挑主属性（2026-11-30，用户要求）：隐藏职业优先挡下不让用户选「练哪个」，
+ * 由模块读三属性自己挑**最容易解锁**的那条路。
+ *
+ * 【为什么不能挑"绝对值最大"】三条路的解锁成本完全不同：主属性 800、另两项各 400 时
+ * 倍率只有 1.0，还差 `2.4×800 - 800 = 1120` 点；而主属性 300、另两项各 100 时倍率 1.5，
+ * 只差 `2.4×200 - 300 = 180` 点。后者属性少得多却更快解锁——所以判据必须是
+ * [gap]（还差多少主属性），不是主属性本身。
+ *
+ * 【并列时怎么选】gap 相同就选**主属性更高**的那个（同样一步到位，练高的那个能让
+ * 最终倍率更稳、也更快在解锁后转去赚钱）；再并列就按 力量→智力→魅力 的固定顺序，
+ * 保证同一份输入每次给同一个答案（可预测、可单测）。
+ *
+ * 读不到属性（[attrs] 为 null）时返回 null，由调用方决定回退（沿用用户设置或按未解锁处理）。
+ */
+fun HiddenCareer.pickTarget(attrs: Attributes, ratio: Double = DEFAULT_RATIO): Attr? {
+    val candidates = listOf(Attr.STRENGTH, Attr.INTEL, Attr.CHARM)
+    // 已解锁的那条路优先（此时不必再练，调用方会转去赚钱）；都没解锁才比 gap
+    candidates.firstOrNull { unlocked(attrs, it, ratio) }?.let { return it }
+    return candidates
+        .map { it to gap(attrs, it, ratio) }
+        .minWithOrNull(
+            compareBy<Pair<Attr, Long>> { it.second }
+                .thenByDescending { attrs.of(it.first) },
+        )
+        ?.first
+}

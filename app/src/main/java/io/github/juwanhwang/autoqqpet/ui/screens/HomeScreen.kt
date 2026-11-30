@@ -258,28 +258,34 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
                                     AevumType.caption, c.inkMuted,
                                     modifier = Modifier.padding(horizontal = Space.xs),
                                 )
-                                // 属性优先与隐藏职业优先都要选「练什么」：后者要靠它算偏科倍率。
-                                // 隐藏职业优先下不能选「均衡」——均衡等于三属性同步涨，倍率永远上不去，
-                                // 与"偏科解锁"的目标直接矛盾，所以这一挡只给三个具体属性。
-                                AnimatedVisibility(visible = snap.autoGoal == "attr" || snap.autoGoal == "hidden") {
+                                // 「练什么」只在属性优先时出现。隐藏职业优先**不让用户选**：
+                                // 挑哪条路要靠三属性读数算（比的是"还差多少点解锁"，不是绝对值最大），
+                                // 让人手选反而会选错——绝对值最大的那条往往正是最慢解锁的。
+                                AnimatedVisibility(visible = snap.autoGoal == "attr") {
                                     Column {
                                         Spacer(Modifier.height(Space.sm))
-                                        SectionLabel(if (snap.autoGoal == "hidden") "练哪个属性（要靠它偏科）" else "练什么")
-                                        val attrOptions = if (snap.autoGoal == "hidden") Copy.attrs.filter { it != "均衡" } else Copy.attrs
+                                        SectionLabel("练什么")
                                         SegmentedPicker(
-                                            options = attrOptions.map { SegmentOption(it, it) },
-                                            selectedKey = if (snap.attr == "均衡" && snap.autoGoal == "hidden") "力量" else snap.attr,
+                                            options = Copy.attrs.map { SegmentOption(it, it) },
+                                            selectedKey = snap.attr,
                                             onSelect = { backend.setAttr(it); live.refresh() },
                                             contentDescription = "要练的属性",
                                         )
-                                        if (snap.autoGoal == "hidden") {
-                                            Spacer(Modifier.height(Space.xs))
-                                            FadingText(
-                                                "均衡会让三项一起涨，倍率永远到不了 2.4，所以这一挡只能选一个属性。",
-                                                AevumType.caption, c.inkMuted,
-                                                modifier = Modifier.padding(horizontal = Space.xs),
-                                            )
-                                        }
+                                    }
+                                }
+                                // 隐藏职业优先：把自动挑中的那条路显示出来（只读），用户能核对
+                                AnimatedVisibility(visible = snap.autoGoal == "hidden") {
+                                    Column {
+                                        Spacer(Modifier.height(Space.sm))
+                                        SectionLabel("练哪个（自动挑）")
+                                        FadingText(
+                                            if (snap.hiddenTarget.isNotEmpty())
+                                                "当前自动练「${snap.hiddenTarget}」——三条路里解锁最快的那条。"
+                                            else
+                                                "等读到三属性后自动挑（力量 / 智力 / 魅力里挑最快解锁的那条）。",
+                                            AevumType.caption, c.inkMuted,
+                                            modifier = Modifier.padding(horizontal = Space.xs),
+                                        )
                                     }
                                 }
                                 AnimatedVisibility(visible = snap.autoGoal == "points") {

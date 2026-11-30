@@ -139,8 +139,13 @@ data class PetSnapshot(
     val full: FullSnapshot? = null,
     /** 只冒险模式固定刷的冒险名（空=自动），主页「刷哪个」用。 */
     val advOnlyName: String = "",
-    /** 最优调度的目标（gold/points/attr），主页「优先什么」用。 */
+    /** 最优调度的目标（gold/points/attr/hidden），主页「优先什么」用。 */
     val autoGoal: String = "attr",
+    /**
+     * 隐藏职业优先下**实际挑中**的主属性（"力量"/"智力"/"魅力"）；空=没挑。
+     * 由 QQ 进程算好写进快照：UI 进程只拿到三属性，算不出"读不到时回退设置"的结果。
+     */
+    val hiddenTarget: String = "",
 ) {
     companion object {
         val EMPTY = PetSnapshot(

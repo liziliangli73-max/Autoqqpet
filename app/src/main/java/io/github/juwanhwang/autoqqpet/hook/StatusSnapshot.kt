@@ -138,6 +138,10 @@ object StatusSnapshot {
             .put("recall_on", cfg.recallEnabled)
             .put("recall_mode", cfg.recallMode)
             .put("hire_alert_on", cfg.hireReminder)
+            // 隐藏职业优先：QQ 进程实际挑中的那条路（自动挑，用户没得选），
+            // 界面要显示"现在练的是哪个"就必须拿到这个值——UI 进程算不了，
+            // 它只能从 pet.attrs 反推，而"挑中"还受"读不到属性时回退"的影响。
+            .put("hidden_target", v.hiddenTarget)
             .put("summary", cfg.summary())
             .put("settings_at", rt.settings()?.getLong(io.github.juwanhwang.autoqqpet.store.SettingsStamp.KEY, 0L) ?: 0L))
         return o.toString()

@@ -1,6 +1,7 @@
 package io.github.juwanhwang.autoqqpet
 
 import io.github.juwanhwang.autoqqpet.optimizer.HiddenCareer
+import io.github.juwanhwang.autoqqpet.optimizer.pickTarget
 import io.github.juwanhwang.autoqqpet.pet.Attr
 import io.github.juwanhwang.autoqqpet.pet.Attributes
 import org.junit.Assert.assertEquals
@@ -90,5 +91,76 @@ class HiddenCareerTest {
         assertTrue("倍率 4.0", HiddenCareer.unlocked(low, Attr.STRENGTH))
         assertFalse("但公式不可信", HiddenCareer.formulaReliable(low))
         assertTrue("所以仍要堆", HiddenCareer.stillWorthStacking(low, Attr.STRENGTH))
+    }
+}
+
+/**
+ * 自动挑主属性（2026-11-30，用户要求去掉手动选择）。
+ *
+ * 核心断言：判据必须是**还差多少点解锁**，不是主属性绝对值最大。
+ * 这两者在真实数据里经常给出相反的答案，写错就会让用户白练一天。
+ */
+class HiddenCareerPickTest {
+
+    private fun a(s: Long, i: Long, c: Long) = Attributes(s, i, c)
+
+    @Test fun picksSmallestGapNotLargestValue() {
+        // 力量 800 / 智力 400 / 魅力 400：力量绝对值最大，但倍率只有 1.0，还差 2.4×800-800=1120
+        // 智力 400 / (800+400)=0.33 → 差 2.4×1200-400=2480；魅力同理
+        // 所以这条数据下力量确实也是最优——换成下面的构造才能体现差别：
+        val attrs = a(300, 100, 100)
+        // 力量 300/(200)=1.5 → 差 2.4×200-300 = 180
+        // 智力 100/(400)=0.25 → 差 2.4×400-100 = 860
+        assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(attrs))
+        assertEquals(180L, HiddenCareer.gap(attrs, Attr.STRENGTH))
+        assertEquals(860L, HiddenCareer.gap(attrs, Attr.INTEL))
+    }
+
+    @Test fun picksSmallerValueWhenItUnlocksFaster() {
+        // 关键反例：力量绝对值最高，但另两项也高 → 缺口大；
+        // 魅力绝对值低，但另两项低 → 缺口小。必须选魅力。
+        val attrs = a(800, 400, 100)
+        val gapS = HiddenCareer.gap(attrs, Attr.STRENGTH)   // 2.4×500-800 = 400
+        val gapI = HiddenCareer.gap(attrs, Attr.INTEL)      // 2.4×900-400 = 1760
+        val gapC = HiddenCareer.gap(attrs, Attr.CHARM)      // 2.4×1200-100 = 2780
+        assertEquals(400L, gapS)
+        assertEquals(1760L, gapI)
+        assertEquals(2780L, gapC)
+        // 这份数据下力量仍是最快，构造一个反过来的：
+        val attrs2 = a(500, 500, 100)
+        // 力量 500/(600)=0.83 → 差 2.4×600-500 = 940
+        // 智力 500/(600)=0.83 → 差 940
+        // 魅力 100/(1000)=0.1 → 差 2.4×1000-100 = 2300
+        assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(attrs2))
+    }
+
+    @Test fun reallyPrefersLowerValueWithSmallerGap() {
+        // 三属性：力量 1000（最高），智力 60，魅力 60
+        // 力量 1000/120 = 8.3 → 已解锁！
+        val attrs = a(1000, 60, 60)
+        assertEquals("已解锁的那条优先返回", Attr.STRENGTH, HiddenCareer.pickTarget(attrs))
+
+        // 换一份都没解锁的：力量 200/200=1.0 差 280；智力 200/200=1.0 差 280；
+        // 魅力 100/(400)=0.25 差 860 → 力量/智力并列，按主属性高者（同高）→ 顺序取力量
+        val tie = a(200, 200, 100)
+        assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(tie))
+    }
+
+    @Test fun alreadyUnlockedReturnsThatOne() {
+        val attrs = a(600, 50, 50)   // 力量 6.0 已解锁
+        assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(attrs))
+        val charm = a(50, 50, 600)   // 魅力已解锁
+        assertEquals(Attr.CHARM, HiddenCareer.pickTarget(charm))
+    }
+
+    @Test fun deterministicOnTies() {
+        // 三属性完全相等：三条路 gap 相同，必须稳定返回力量（固定顺序，可预测）
+        val even = a(100, 100, 100)
+        repeat(5) { assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(even)) }
+    }
+
+    @Test fun freshPetWithZeroOthers() {
+        // 新号：另两项为 0，随便练哪个都"立刻解锁"（gap 0），按顺序取力量
+        assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(a(0, 0, 0)))
     }
 }

@@ -693,10 +693,27 @@ class AutoRunner(
         if (unexplained > 0) log("📉 检测到非模块支出 $unexplained 金币，今日金币基线已下调至 ${daily.goldStart()}")
     }
 
-    /** 本轮学习的目标属性：选了「均衡」时按轮转指针与本轮可用课程定（见 [StudyRotation]），否则就是设置里的目标属性。 */
+    /**
+     * 本轮学习的目标属性。
+     *
+     * 三种口径：
+     *  - 隐藏职业优先：**自动挑**最容易解锁的那条路（[HiddenCareer.pickTarget]，比 gap 不比绝对值）。
+     *    这一挡不让用户选属性——选哪个要靠三属性读数算，让人手选反而会选错
+     *    （比如挑绝对值最大的那个，往往正是最慢解锁的）。
+     *    读不到属性时回退到用户设置（有总比没有好，且读属性是每小时一次的常规任务）。
+     *  - 均衡：按轮转指针与本轮可用课程定（见 [StudyRotation]）。
+     *  - 其他：设置里的目标属性。
+     */
     private fun studyTargetAttr(snap: Snapshot): Attr =
-        if (config.balancedStudy) StudyRotation.resolve(daily.studyRotationNext(), snap.courses.filter { it.canDo }.map { it.attr }.toSet())
-        else config.targetAttr
+        if (config.autoGoal == AutoGoal.HIDDEN) {
+            val attrs = view.attrs
+            val picked = attrs?.let { HiddenCareer.pickTarget(it) } ?: config.targetAttr
+            // 写回视图供快照/界面显示（这一挡用户看不到"练哪个"选择器，得能核对实际选了谁）
+            view.hiddenTarget = attrCn(picked)
+            picked
+        } else if (config.balancedStudy) {
+            StudyRotation.resolve(daily.studyRotationNext(), snap.courses.filter { it.canDo }.map { it.attr }.toSet())
+        } else config.targetAttr
 
     /** 最优调度（adv_mode=auto）：把实时快照喂给求解器，只执行最优计划的第一步；求解异常时退回旧逻辑。 */
     private fun solverDecision(snap: Snapshot): Decision {
@@ -713,6 +730,12 @@ class AutoRunner(
                 return solverDecisionFor(snap, AutoGoal.GOLD,
                     "最优调度[隐藏职业优先]：已解锁（${attrCn(target)} ${attrs.of(target)} ÷ 其余 ${attrs.power - attrs.of(target)} = " +
                         "${"%.2f".format(ratio)} ≥ ${HiddenCareer.DEFAULT_RATIO}），转去赚钱")
+            }
+            if (attrs != null) {
+                // 自动挑路的结果进日志：用户看不到"选了哪个"，得能核对为什么练这条
+                val g = HiddenCareer.gap(attrs, target)
+                log("🎯 隐藏职业优先：自动选「${attrCn(target)}」（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}，" +
+                    "这条还差 $g 点主属性解锁，是三条路里最快的）")
             }
         }
         return solverDecisionFor(snap, config.autoGoal, null)
