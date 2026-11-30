@@ -624,6 +624,13 @@ class DailyStore(context: Context) {
     /** 照顾 Ban 冷却的到期时刻（epoch ms，0=没在冷却）；键名由照顾的失败键派生（feed-fail → feed-fail-ban-until）。 */
     fun banUntilMs(failKey: String): Long = prefs.getLong("$failKey-ban-until", 0L)
 
+    /** 加成道具的连续失败计数（键自带类型前缀，学习/打工分开计）。 */
+    fun itemFailCount(key: String): Int = prefs.getInt("$key-count", 0)
+
+    fun setItemFailCount(key: String, n: Int) {
+        if (n > 0) prefs.edit().putInt("$key-count", n).apply() else prefs.edit().remove("$key-count").apply()
+    }
+
     fun setBanUntilMs(failKey: String, ms: Long) {
         if (ms > 0) prefs.edit().putLong("$failKey-ban-until", ms).apply()
         else prefs.edit().remove("$failKey-ban-until").apply()

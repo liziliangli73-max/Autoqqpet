@@ -100,6 +100,12 @@ object SettingKeys {
     val AD_SWEEP_MAX = i("ad_sweep_max", 500, "历史广告补领每次扫描条数", "每次补领最多扫描多少条出门记录，0=不限（一直扫到最早一条），默认 500", 0L..2000L)
     val WORK_ITEM_ON = b("work_item_on", false, "打工自动用加成道具", "每趟打工开始后自动用一瓶打工加成道具（元气美式/波波奶茶等，每杯+500金币）；背包里没有就跳过")
     val STUDY_ITEM_ON = b("study_item_on", false, "学习自动用加成道具", "每趟学习开始后自动用一瓶学习加成道具（高钙奶/咕噜酸奶等，每杯+1属性）；每趟限 1 杯，背包里没有就跳过")
+    val ITEM_FAIL_GUARD_ON = b(
+        "item_fail_guard_on", true, "加成道具连败暂停",
+        "连续 3 次用加成道具失败（被服务器拒、超时、报错）就暂停使用 30 分钟，期间照常开工开课、只是不喝道具；" +
+            "暂停结束后再试，还失败就继续暂停。目的：别在服务器拒绝时反复重试，既浪费道具也容易触发风控。" +
+            "背包里没有道具不算失败，只是跳过",
+    )
     val FRIEND_CARE_ON = b("friend_care_on", false, "替好友喂食洗澡", "好友体力或清洁低于阈值时，用自己的饼干、香皂帮他喂食洗澡")
     val FRIEND_CARE_MAX = i("friend_care_max", 10, "每天最多帮几次", "喂食和洗澡合计次数；-1=不限", -1L..1_000_000L)
     val FRIEND_CARE_FLOOR = i("friend_care_floor", 60, "好友低于多少才帮", "好友体力/清洁低于此值才动手", 0L..100L)
@@ -139,7 +145,7 @@ object SettingKeys {
         AUTO_ON, ATTR, ADV_MODE, AUTO_GOAL, STUDY_BRAKE, ADV_MAX, ADV_ONLY_NAME, ADV_WEATHER_RECALL_ON, WORK_CAREER, HIRE_ALERT_ON, RECALL_ON, RECALL_MODE, RECALL_EXTERNAL_ON, HIRE_ON, SCHEDULE_JSON,
         GOLD_RESERVE, ATTR_LOSS_BUDGET, STAMINA_FLOOR, CLEAN_FLOOR, FEED_FULL_ON, AUTO_BUY, BISCUIT_PRICE, SOAP_PRICE, HIRE_MAX, PK_ON, PK_BLACKLIST_ON_LOSS, PK_MAX,
         SETTLE_VIEW_ON, LEARN_REWARDS_ON, PROGRESS_ON, ENCOURAGE_TIMES, MAIL_CHECK_ON, CHECKIN_FOOD_ON, COINBAG_ON, COINBAG_MAX, COINBAG_EVERY_MIN, SVIP_GIFT_ON, DIARY_LIKE_ON, DAILY_ITEM_ON, AD_GIFT_ON, AD_COIN_ON, AD_BACKGROUND_CLAIM_ON, AD_SWEEP_MAX,
-        WORK_ITEM_ON, STUDY_ITEM_ON,
+        WORK_ITEM_ON, STUDY_ITEM_ON, ITEM_FAIL_GUARD_ON,
         FRIEND_CARE_ON, FRIEND_CARE_MAX, FRIEND_CARE_FLOOR, FRIEND_ONECLICK_ON, FRIEND_ONECLICK_MAX, DAILY_REPORT_ON,
         MAIL_CLAIM_ON, SETTLE_CLAIM_ON, ATTR_READ_ON, EXP_READ_ON, PK_MARGIN, SPARK_ON, SPARK_MAX, SPARK_PER_ROUND, SPARK_REMIND_ON,
         SPARK_TONIGHT_ON, SPARK_TONIGHT_AT, SPARK_RETURN_ON, PAT_ON, PAT_SPARK_ONLY, HIRED_POLL_ON, FEED_PUSH_ON,

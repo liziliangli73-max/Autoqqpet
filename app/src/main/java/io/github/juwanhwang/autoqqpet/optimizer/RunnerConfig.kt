@@ -93,6 +93,12 @@ data class RunnerConfig(
     val workItemOn: Boolean = false,
     /** 开工后自动用任务加成道具：学习族 356（每趟限 1 杯）。 */
     val studyItemOn: Boolean = false,
+    /**
+     * 加成道具**连败暂停**（2026-12-01，用户提出）：连续 [ITEM_FAIL_LIMIT] 次用道具失败就停用
+     * [ITEM_FAIL_COOLDOWN_MS]，避免服务器拒绝时反复重试——既浪费道具，也容易触发风控。
+     * 背包里没有道具不算失败（只是跳过）。
+     */
+    val itemFailGuardOn: Boolean = true,
     /** 火花类：自动摸好友（0x96a6，好友心情 +2），名单口径与火花一致。 */
     val patOn: Boolean = false,
     /** 只摸有火花的好友。 */
@@ -173,6 +179,7 @@ data class RunnerConfig(
                 adBackgroundClaimOn = K.bool(sp, K.AD_BACKGROUND_CLAIM_ON),
                 workItemOn = K.bool(sp, K.WORK_ITEM_ON),
                 studyItemOn = K.bool(sp, K.STUDY_ITEM_ON),
+                itemFailGuardOn = K.bool(sp, K.ITEM_FAIL_GUARD_ON),
                 patOn = K.bool(sp, K.PAT_ON),
                 patSparkOnly = K.bool(sp, K.PAT_SPARK_ONLY),
                 friendCareOn = K.bool(sp, K.FRIEND_CARE_ON),

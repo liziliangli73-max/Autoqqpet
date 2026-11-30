@@ -86,6 +86,9 @@ class AutoRunner(
     companion object {
         /** 冒险金币到顶的经验门槛：当日出过金币后连续这么多趟无金币判到顶（2026-10-16 全天自然最长连段 15 趟，取两倍）。 */
         private const val ADV_NOGOLD_STREAK = 30
+        /** 加成道具连败暂停：连续几次算失败、暂停多久（2026-12-01 用户要求防反复失败/风控）。 */
+        private const val ITEM_FAIL_LIMIT = 3
+        private const val ITEM_FAIL_COOLDOWN_MS = 30 * 60 * 1000L
         /** 照顾单轮最多连续补几次（一颗饼干/一块香皂只 +10，与 CareManager.careUntil 的 MAX_ACTIONS 同口径）。 */
         private const val CARE_MAX_ACTIONS = 30
         /** 长任务中途复查间隔：用户提前召回后最多晚 5 分钟发现宠物空了（真机 2026-10-11）。 */
@@ -1335,6 +1338,7 @@ class AutoRunner(
 
     private fun cn(k: Kind) = when (k) { Kind.STUDY -> "开课"; Kind.WORK -> "开工"; else -> "冒险" }
 
+
     /**
      * 任务加成道具（2026-11-11 抓包定案）：开工成功后按类型查背包（0x9bd5），有就用一颗（0x9d9e）。
      * 使用命令只传**道具族 id**（学习 356 / 打工 357），服务端按该号背包里的 SKU 扣——不同账号持有什么 SKU 都能用。
@@ -1344,21 +1348,74 @@ class AutoRunner(
         val family = when (kind) { Kind.STUDY -> ItemFamily.STUDY; Kind.WORK -> ItemFamily.WORK; else -> return }
         val on = if (kind == Kind.STUDY) config.studyItemOn else config.workItemOn
         if (!on || sid.isEmpty() || inferred) return
+
+        // —— 连败暂停（2026-12-01，用户提出）——
+        // 服务器连续拒绝时还每趟重试，既白费道具，也容易踩风控。所以连续失败达阈值就停用一段时间，
+        // **期间照常开工开课**，只是不喝道具；冷却结束再试一次，还失败就继续停。
+        val failKey = "item-${if (kind == Kind.STUDY) "study" else "work"}"
+        if (config.itemFailGuardOn) {
+            val until = daily.banUntilMs(failKey)
+            val now = System.currentTimeMillis()
+            if (until > now) {
+                log("🍹 加成道具连败暂停中（还剩 ${(until - now) / 1000}s），本趟不喝，照常开工")
+                return
+            }
+        }
+
         runCatching {
             val inv = PetResult.read { service.item.inventory(family) }.getOrNull().orEmpty()
             val stock = inv.firstOrNull { it.count > 0 }
             if (stock == null) {
+                // 背包没有 ≠ 失败：不计数、不暂停
                 log("🍹 任务道具：背包里没有${if (kind == Kind.STUDY) "学习" else "打工"}加成道具，跳过")
                 return
             }
             when (val r = PetResult.write { service.item.use(family, sid) }) {
-                is PetResult.Ok -> log("🍹 已用一颗${if (kind == Kind.STUDY) "学习" else "打工"}加成道具「${stock.name}」：${r.value}")
+                is PetResult.Ok -> {
+                    noteItemUseResult(kind, failKey, ok = true, detail = "已用「${stock.name}」")
+                    log("🍹 已用一颗${if (kind == Kind.STUDY) "学习" else "打工"}加成道具「${stock.name}」：${r.value}")
+                }
                 is PetResult.Rejected ->
-                    if (r.code == 135109) log("🍹 本趟已喝过 1 杯，跳过（${stock.name}）")
-                    else log("🍹 道具使用被拒：${r.describe()}")
-                else -> log("🍹 道具使用未确认：${r.describe()}")
+                    if (r.code == 135109) {
+                        // "本趟已喝过 1 杯" 是正常状态，不是失败，不该计入连败
+                        log("🍹 本趟已喝过 1 杯，跳过（${stock.name}）")
+                    } else {
+                        noteItemUseResult(kind, failKey, ok = false, detail = r.describe())
+                        log("🍹 道具使用被拒：${r.describe()}")
+                    }
+                else -> {
+                    noteItemUseResult(kind, failKey, ok = false, detail = r.describe())
+                    log("🍹 道具使用未确认：${r.describe()}")
+                }
             }
-        }.onFailure { log("🍹 自动用道具出错：${it.message}") }
+        }.onFailure {
+            noteItemUseResult(kind, failKey, ok = false, detail = it.message ?: "异常")
+            log("🍹 自动用道具出错：${it.message}")
+        }
+    }
+
+    /**
+     * 记一次加成道具的使用结果，维护"连续失败"计数；达阈值就进入冷却。
+     *
+     * 计数按类型分开（学习 / 打工各一套）：学习道具被拒不代表打工道具也会被拒，
+     * 混在一起会让一边的问题把另一边也停掉。
+     */
+    private fun noteItemUseResult(kind: Kind, failKey: String, ok: Boolean, detail: String) {
+        val countKey = "$failKey-consecutive"
+        if (ok) {
+            if (daily.itemFailCount(countKey) > 0) daily.setItemFailCount(countKey, 0)
+            return
+        }
+        val n = daily.itemFailCount(countKey) + 1
+        daily.setItemFailCount(countKey, n)
+        if (config.itemFailGuardOn && n >= ITEM_FAIL_LIMIT) {
+            val until = System.currentTimeMillis() + ITEM_FAIL_COOLDOWN_MS
+            daily.setBanUntilMs(failKey, until)
+            daily.setItemFailCount(countKey, 0)   // 冷却后重新计数
+            val what = if (kind == Kind.STUDY) "学习" else "打工"
+            log("🛑 ${what}加成道具连续失败 $n 次（$detail），暂停使用 ${ITEM_FAIL_COOLDOWN_MS / 60_000} 分钟；" +
+                "期间照常$what，只是不喝道具")
+        }
     }
 
     /** 雇佣计划：先试谁（已建立的复用对象，或排名第一位）；[active] 非空表示第一位是复用对象。 */

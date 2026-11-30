@@ -259,6 +259,12 @@ object SettingsRegistry {
             off = "不自动喝。",
             action = Backend.SETOPT, default = bd(K.STUDY_ITEM_ON),
         ),
+        Toggle(
+            K.ITEM_FAIL_GUARD_ON.key, Group.PLAN, "加成道具连败暂停", Glyphs.Shield,
+            on = "连续 3 次用道具失败就自动停用 30 分钟，期间照常开工开课、只是不喝道具。避免服务器拒绝时反复重试（浪费道具、容易触发风控）。",
+            off = "每趟都尝试，不管之前失败过几次。",
+            action = Backend.SETOPT, default = bd(K.ITEM_FAIL_GUARD_ON),
+        ),
         NumberSetting(
             K.ENCOURAGE_TIMES.key, Group.PLAN, "学习/打工鼓励次数", Glyphs.Sparkle,
             unit = "次", range = 0..10, default = id(K.ENCOURAGE_TIMES), presets = listOf(0, 1, 3, 5, 10),
