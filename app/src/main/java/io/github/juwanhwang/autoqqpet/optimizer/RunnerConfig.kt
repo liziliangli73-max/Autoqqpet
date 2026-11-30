@@ -143,7 +143,10 @@ data class RunnerConfig(
                 adventureOnlyName = K.string(sp, K.ADV_ONLY_NAME),
                 weatherRecallOn = K.bool(sp, K.ADV_WEATHER_RECALL_ON),
                 solverMode = mode == "auto",
-                autoGoal = when (K.string(sp, K.AUTO_GOAL)) { "gold" -> AutoGoal.GOLD; "points" -> AutoGoal.POINTS; else -> AutoGoal.ATTR },
+                autoGoal = when (K.string(sp, K.AUTO_GOAL)) {
+                    "gold" -> AutoGoal.GOLD; "points" -> AutoGoal.POINTS
+                    "hidden" -> AutoGoal.HIDDEN; else -> AutoGoal.ATTR
+                },
                 biscuitPrice = K.int(sp, K.BISCUIT_PRICE),
                 soapPrice = K.int(sp, K.SOAP_PRICE),
                 studyBrake = K.string(sp, K.STUDY_BRAKE),

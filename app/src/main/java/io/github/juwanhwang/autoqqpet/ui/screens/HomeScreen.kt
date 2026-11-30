@@ -258,16 +258,28 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
                                     AevumType.caption, c.inkMuted,
                                     modifier = Modifier.padding(horizontal = Space.xs),
                                 )
-                                AnimatedVisibility(visible = snap.autoGoal == "attr") {
+                                // 属性优先与隐藏职业优先都要选「练什么」：后者要靠它算偏科倍率。
+                                // 隐藏职业优先下不能选「均衡」——均衡等于三属性同步涨，倍率永远上不去，
+                                // 与"偏科解锁"的目标直接矛盾，所以这一挡只给三个具体属性。
+                                AnimatedVisibility(visible = snap.autoGoal == "attr" || snap.autoGoal == "hidden") {
                                     Column {
                                         Spacer(Modifier.height(Space.sm))
-                                        SectionLabel("练什么")
+                                        SectionLabel(if (snap.autoGoal == "hidden") "练哪个属性（要靠它偏科）" else "练什么")
+                                        val attrOptions = if (snap.autoGoal == "hidden") Copy.attrs.filter { it != "均衡" } else Copy.attrs
                                         SegmentedPicker(
-                                            options = Copy.attrs.map { SegmentOption(it, it) },
-                                            selectedKey = snap.attr,
+                                            options = attrOptions.map { SegmentOption(it, it) },
+                                            selectedKey = if (snap.attr == "均衡" && snap.autoGoal == "hidden") "力量" else snap.attr,
                                             onSelect = { backend.setAttr(it); live.refresh() },
                                             contentDescription = "要练的属性",
                                         )
+                                        if (snap.autoGoal == "hidden") {
+                                            Spacer(Modifier.height(Space.xs))
+                                            FadingText(
+                                                "均衡会让三项一起涨，倍率永远到不了 2.4，所以这一挡只能选一个属性。",
+                                                AevumType.caption, c.inkMuted,
+                                                modifier = Modifier.padding(horizontal = Space.xs),
+                                            )
+                                        }
                                     }
                                 }
                                 AnimatedVisibility(visible = snap.autoGoal == "points") {

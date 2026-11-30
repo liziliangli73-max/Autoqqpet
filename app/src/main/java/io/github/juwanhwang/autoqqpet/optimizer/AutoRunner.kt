@@ -700,11 +700,34 @@ class AutoRunner(
 
     /** 最优调度（adv_mode=auto）：把实时快照喂给求解器，只执行最优计划的第一步；求解异常时退回旧逻辑。 */
     private fun solverDecision(snap: Snapshot): Decision {
-        val input = solverInput(snap)
+        // 隐藏职业优先：解锁是**门槛型**目标，过了就不再产生价值。
+        // 解锁之后继续买课堆主属性是纯浪费（多 1 点主属性对"已解锁"没有任何作用），
+        // 而学费是实钱。所以这里直接转成「金币优先」的求解——目标从"堆属性"切到"赚钱"，
+        // 并且**当天不再改回来**（属性不会再掉，重解也还是已解锁）。
+        // 解锁判定要看得到三属性；读不到（还没读属性）就按未解锁走，不冒险跳过。
+        if (config.autoGoal == AutoGoal.HIDDEN) {
+            val attrs = view.attrs
+            val target = studyTargetAttr(snap)
+            if (attrs != null && HiddenCareer.unlocked(attrs, target)) {
+                val ratio = HiddenCareer.ratio(attrs, target)
+                return solverDecisionFor(snap, AutoGoal.GOLD,
+                    "最优调度[隐藏职业优先]：已解锁（${attrCn(target)} ${attrs.of(target)} ÷ 其余 ${attrs.power - attrs.of(target)} = " +
+                        "${"%.2f".format(ratio)} ≥ ${HiddenCareer.DEFAULT_RATIO}），转去赚钱")
+            }
+        }
+        return solverDecisionFor(snap, config.autoGoal, null)
+    }
+
+    /**
+     * 按指定目标求解并给出决策。[note] 非空时替换掉自动生成的说明前缀（用于「已解锁转赚钱」这类
+     * 需要解释为什么目标变了的情况）。
+     */
+    private fun solverDecisionFor(snap: Snapshot, goal: AutoGoal, note: String?): Decision {
+        val input = solverInput(snap, goal)
         // 金币优先·冒险先行（2026-10-31 用户定）：冒险金币池是当天的、过期作废，打工随时能做——
         // 池子没见底（只认连续 30 趟无金币的到顶判定，估算池深不算）之前先派冒险，见底后整天
         // 回到求解器比价。挑哪趟冒险用求解器同一套数（期望金币/真实周期＝时薪最高者）。
-        if (config.autoGoal == AutoGoal.GOLD && !snap.advGoldCapped) {
+        if (goal == AutoGoal.GOLD && !snap.advGoldCapped) {
             val adv = input.adventures.maxByOrNull { it.evGold / it.cycleMin }
             if (adv != null) {
                 if (snap.stamina < adv.staminaCost)
@@ -719,7 +742,12 @@ class AutoRunner(
             .getOrNull()
         val first = plan?.first ?: return if (plan == null) planner.decide(snap)
             else Decision(Kind.IDLE, "", "最优调度：今天没有划算的可行安排", cause = "最优·无安排")
-        val goalCn = when (config.autoGoal) { AutoGoal.GOLD -> "金币优先"; AutoGoal.POINTS -> "工分优先"; AutoGoal.ATTR -> "属性优先" }
+        val goalCn = when (goal) {
+            AutoGoal.GOLD -> "金币优先"; AutoGoal.POINTS -> "工分优先"
+            AutoGoal.ATTR -> "属性优先"; AutoGoal.HIDDEN -> "隐藏职业优先"
+        }
+        // note（如「已解锁，转去赚钱」）优先于自动生成的说明
+        val prefix = note ?: "最优调度[$goalCn]" 
         val kind = when (first.kind) {
             OptimalPlanner.ActKind.STUDY -> Kind.STUDY
             OptimalPlanner.ActKind.WORK -> Kind.WORK
@@ -735,10 +763,10 @@ class AutoRunner(
             else -> null
         }
         if (costs != null && snap.stamina < costs.first)
-            return Decision(Kind.FEED, "biscuit", "最优调度[$goalCn]：先补体力（${snap.stamina} < 需 ${costs.first}）再开工", cause = "最优·先照顾")
+            return Decision(Kind.FEED, "biscuit", "$prefix：先补体力（${snap.stamina} < 需 ${costs.first}）再开工", cause = "最优·先照顾")
         if (costs != null && snap.clean < costs.second)
-            return Decision(Kind.BATH, "soap", "最优调度[$goalCn]：先补清洁（${snap.clean} < 需 ${costs.second}）再开工", cause = "最优·先照顾")
-        return Decision(kind, first.name, "最优调度[$goalCn]：${plan.summary}", sub = first.sub, cause = "最优·$goalCn")
+            return Decision(Kind.BATH, "soap", "$prefix：先补清洁（${snap.clean} < 需 ${costs.second}）再开工", cause = "最优·先照顾")
+        return Decision(kind, first.name, "$prefix：${plan.summary}", sub = first.sub, cause = "最优·" + (note?.let { "隐藏职业优先·已解锁" } ?: goalCn))
     }
 
     /**
@@ -748,7 +776,7 @@ class AutoRunner(
      * 池深：最近一次到顶观测（advCapObserved），没观测过用 2026-10-16 实测 5375 作先验，触发一次就换真值；
      * 估算只用来收敛规划，未触发到顶判定前剩余池留试探余量、不归零停派（见下方 poolLeft）。
      */
-    private fun solverInput(snap: Snapshot): OptimalPlanner.Input {
+    private fun solverInput(snap: Snapshot, goal: AutoGoal = config.autoGoal): OptimalPlanner.Input {
         val lt = java.time.LocalTime.now()
         val capEst = daily.advCapObserved().takeIf { it > 0 } ?: 5375
         val advs = snap.adventures.filter { it.canDo }.mapNotNull { a ->
@@ -777,7 +805,7 @@ class AutoRunner(
         val hirePriced = config.autoHireFriend &&
             (config.hireMaxPerDay < 0 || daily.count("hire") < config.hireMaxPerDay)
         return OptimalPlanner.Input(
-            goal = config.autoGoal,
+            goal = goal,
             studyMinFactor = when (config.studyBrake) { "full" -> 0.99; "no10" -> 0.24; else -> 0.0 },
             nowMin = lt.hour * 60 + lt.minute,
             fatigueMin = snap.fatigueMin,
@@ -786,13 +814,12 @@ class AutoRunner(
             reserveGold = config.goldReserve,
             lossBudget = config.attrLossBudget,
             courses = snap.courses.filter { it.canDo }.map { c ->
+                // 课程权重：ATTR 与 HIDDEN 都用「目标主属性」这一套（副属性 0、随机 1/3）。
+                // 两者的差别不在权重公式，而在**解锁之后要不要继续上**——
+                // 见 solverDecision 里 HIDDEN 的「已解锁就停止堆属性」分支。
                 OptimalPlanner.CourseIn(
                     c.name, c.subEventType,
-                    targetGain = when {
-                        c.attr == studyTargetAttr(snap) -> c.attrGain.toDouble()
-                        c.attr == io.github.juwanhwang.autoqqpet.pet.Attr.RANDOM -> c.attrGain / 3.0
-                        else -> 0.0
-                    },
+                    targetGain = c.attrGain * HiddenCareer.gainWeight(c.attr, studyTargetAttr(snap)),
                     fee = c.fee, staminaCost = c.staminaCost, cleanCost = c.cleanCost, durationMin = c.durationMin,
                 )
             },

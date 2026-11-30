@@ -211,7 +211,7 @@ object SettingsRegistry {
         Choice(
             K.STUDY_BRAKE.key, Group.PLAN, "学习停课线", Glyphs.Briefcase,
             options = listOf(
-                Option("none", "不设线", "属性优先时打折也照上，属性总量最大"),
+                Option("none", "不设线", "属性/隐藏职业优先时打折也照上，属性总量最大"),
                 Option("full", "只在全额时段上课", "学工累计过 8 小时就停课"),
                 Option("no10", "一折时段停课", "学工累计过 12 小时就停课，默认这挡"),
             ),
@@ -396,7 +396,10 @@ object SettingsRegistry {
         NumberSetting(
             K.ATTR_LOSS_BUDGET.key, Group.MONEY, "今日可亏金币", Glyphs.Coin,
             unit = "金币", range = 0..100_000, default = id(K.ATTR_LOSS_BUDGET), presets = listOf(0, 500, 1000, 3000),
-            summary = { n -> if (n <= 0) "一分不亏：属性优先也要保住早上的金币，不够先赚钱" else "属性优先时，今天最多净花 $n 金币上课，不为了保住金币先去赚钱" },
+            summary = { n ->
+                if (n <= 0) "一分不亏：属性优先 / 隐藏职业优先也要保住早上的金币，不够先赚钱"
+                else "属性优先 / 隐藏职业优先时，今天最多净花 $n 金币上课，不为了保住金币先去赚钱"
+            },
             action = Backend.SETOPT,
         ),
         Toggle(

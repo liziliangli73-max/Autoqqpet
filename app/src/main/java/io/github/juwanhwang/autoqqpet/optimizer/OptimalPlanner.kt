@@ -3,8 +3,21 @@ package io.github.juwanhwang.autoqqpet.optimizer
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-/** 自动挡的优化目标（设置 auto_goal）：金币优先 / 工分优先 / 属性优先。 */
-enum class AutoGoal { GOLD, POINTS, ATTR }
+/** 自动挡的优化目标（设置 auto_goal）：金币优先 / 工分优先 / 属性优先 / 隐藏职业优先。 */
+enum class AutoGoal {
+    GOLD, POINTS, ATTR,
+    /**
+     * 隐藏职业优先（2026-11-30 新增）：目标是**偏科度**（主属性 ≥ 倍率 × 其余两属性之和），
+     * 不是主属性绝对值。属性侧的算账口径与 [ATTR] 完全相同（都走 s.attr 最大化、
+     * 都受停课线与可亏额度约束）——差别全部在**喂入的课程权重**上，见
+     * [io.github.juwanhwang.autoqqpet.optimizer.HiddenCareer.gainWeight]：
+     * 副属性课权重 0、随机课 1/3，于是「attr 最大」自然等于「倍率最高」。
+     */
+    HIDDEN;
+
+    /** 是否按属性为目标（ATTR / HIDDEN 共用同一套基线、先手偏好、停课线、可亏额度口径）。 */
+    val attrLike: Boolean get() = this == ATTR || this == HIDDEN
+}
 
 /**
  * 数学最优调度求解器（纯函数，无 Android 依赖，可单测）。
@@ -146,7 +159,9 @@ object OptimalPlanner {
         if (horizon <= 0) return null
         // 期末金币底线：默认不低于 max(早上金币, 预留金)；属性优先填了可亏额度就放宽到
         // 早上金币减去额度——拿金币换属性，不再为了守底线先去赚钱；预留金是绝对底线，放宽不穿它。
-        val floorGold = if (inp.goal == AutoGoal.ATTR)
+        // HIDDEN（隐藏职业优先）与 ATTR 同口径：都是为了属性可以亏一点金币，
+        // 都受「今日可亏金币」放宽、都不穿预留金。
+        val floorGold = if (inp.goal.attrLike)
             maxOf(inp.reserveGold, inp.dayStartGold - inp.lossBudget).toDouble()
         else maxOf(inp.dayStartGold, inp.reserveGold).toDouble()
 
@@ -202,7 +217,7 @@ object OptimalPlanner {
         // 重解又得同一计划，一整天卡在打工上（2026-10-29 真机实测：疲劳 755 分后
         // 连续三轮决策都是同一趟 10 分钟工、计划里 605 趟冒险一趟没跑）。
         fun firstPref(s: State): Int =
-            if (inp.goal == AutoGoal.ATTR) when (s.first?.kind) {
+            if (inp.goal.attrLike) when (s.first?.kind) {
                 ActKind.STUDY -> 2
                 ActKind.ADVENTURE -> 1
                 else -> 0
@@ -220,7 +235,10 @@ object OptimalPlanner {
                 AutoGoal.GOLD -> doubleArrayOf(1.0, s.gold, s.attr, s.points)
                 AutoGoal.POINTS -> if (feasible > 0) doubleArrayOf(feasible, s.points, firstPref(s).toDouble(), cappedGold(s), s.gold)
                     else doubleArrayOf(feasible, s.gold, s.points, s.attr, s.attr)
-                AutoGoal.ATTR -> if (feasible > 0) doubleArrayOf(feasible, s.attr, firstPref(s).toDouble(), cappedGold(s), s.gold)
+                // HIDDEN 与 ATTR 同一个排名：目标值都是 s.attr（隐藏职业的输入已把
+                // 副属性课权重压成 0、随机课压成 1/3，所以"attr 最大"就等于"倍率最高"）。
+                AutoGoal.ATTR, AutoGoal.HIDDEN ->
+                    if (feasible > 0) doubleArrayOf(feasible, s.attr, firstPref(s).toDouble(), cappedGold(s), s.gold)
                     else doubleArrayOf(feasible, s.gold, s.attr, s.points, s.points)
             }
         }
@@ -312,7 +330,7 @@ object OptimalPlanner {
             while (guard++ < 20000) {
                 var next: State? = null
                 var bestRate = 0.0
-                if (inp.goal == AutoGoal.ATTR) for (c in inp.courses) {
+                if (inp.goal.attrLike) for (c in inp.courses) {
                     if (c.durationMin <= 0 || s.t + c.durationMin > horizon) continue
                     val tf = tierFactor(s.fatigue, c.durationMin)
                     if (tf < inp.studyMinFactor - 1e-9) continue
@@ -338,7 +356,7 @@ object OptimalPlanner {
                     val rate = when (inp.goal) {
                         AutoGoal.POINTS -> j.points * tf / j.durationMin
                         AutoGoal.GOLD -> (if (j.incomeKnown) j.income else 0.0) * tf / j.durationMin
-                        AutoGoal.ATTR -> 0.0
+                        AutoGoal.ATTR, AutoGoal.HIDDEN -> 0.0
                     }
                     if (rate <= bestRate) continue
                     val base = withSupplies(s, j.staminaCost, j.cleanCost, 0) ?: continue
@@ -369,7 +387,7 @@ object OptimalPlanner {
                 if (next != null) { s = next; continue }
                 // 没有正收益主动作了：需要补金币才用冒险（基线差钱 / 买不起正收益课），补完回去继续排正事
                 val earnForBaseline = inp.goal != AutoGoal.GOLD && s.gold < floorGold - 1e-9
-                val earnForCourse = inp.goal == AutoGoal.ATTR && inp.courses.any { c ->
+                val earnForCourse = inp.goal.attrLike && inp.courses.any { c ->
                     c.durationMin > 0 && s.t + c.durationMin <= horizon && c.targetGain > 0 &&
                         tierFactor(s.fatigue, c.durationMin) >= inp.studyMinFactor - 1e-9 &&
                         withSupplies(s, c.staminaCost, c.cleanCost, c.fee) == null
@@ -422,7 +440,7 @@ object OptimalPlanner {
                     val f = tierFactor(s.fatigue, c.durationMin)
                     // 属性优先的停课线（用户设置）：学费不打折、收益打折——折得太狠的课不排，
                     // 免得拿全额学费买一折属性。按这节课跨段加权后的平均系数判。
-                    if (inp.goal == AutoGoal.ATTR && f < inp.studyMinFactor - 1e-9) continue
+                    if (inp.goal.attrLike && f < inp.studyMinFactor - 1e-9) continue
                     val base = withSupplies(s, c.staminaCost, c.cleanCost, c.fee) ?: continue
                     insert(base.copy(
                         t = s.t + c.durationMin, fatigue = s.fatigue + c.durationMin,

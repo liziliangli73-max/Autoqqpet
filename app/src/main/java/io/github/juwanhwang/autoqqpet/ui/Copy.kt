@@ -24,6 +24,11 @@ object Copy {
         Mode("gold", "金币优先", "今天以攒金币为主，冒险金币也算在内。"),
         Mode("points", "工分优先", "今天以攒工分为主，但最终金币不能比早上少；按当时折扣算净亏钱的工不排。"),
         Mode("attr", "属性优先", "今天以练属性为主，但最终金币不能比早上少。"),
+        Mode(
+            "hidden", "隐藏职业优先",
+            "目标是偏科：把练的那个属性堆到其余两项之和的 2.4 倍，解锁隐藏职业。" +
+                "只上练的那个属性的课（随机属性课算三分之一），解锁后自动转去赚钱。",
+        ),
     )
 
     fun autoGoalLabel(key: String): String = autoGoals.firstOrNull { it.key == key }?.label ?: "属性优先"
