@@ -104,14 +104,16 @@ class KeepAliveService : Service() {
     /**
      * ticker：只在「该看一眼」时醒。间隔按健康度自适应（[WakePolicy.nextTickDelayMs]），
      * 循环健康时 60s 一次，不健康才回到 15s 一次。
+     *
+     * [watchdog] 每轮都要跑：它的健康分支负责把 [reviveAttempts] 与「本次事故已提醒」清零，
+     * 跳过就会让下一次故障在第 1 次尝试就误报。它自己很轻（读几个内存字段就返回），
+     * 省电靠的是不再常驻持锁 + 通知不重发。
      */
     private val ticker = object : Runnable {
         override fun run() {
-            val healthy = loopHealthy()
             updateNotification()
-            // 健康时不必每轮都跑看门狗逻辑（它自己会读一堆状态并可能触发唤进程）；不健康才每次都判
-            if (!healthy) watchdog()
-            handler.postDelayed(this, WakePolicy.nextTickDelayMs(healthy))
+            watchdog()
+            handler.postDelayed(this, WakePolicy.nextTickDelayMs(loopHealthy()))
         }
     }
 
