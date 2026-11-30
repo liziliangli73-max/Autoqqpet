@@ -260,21 +260,24 @@ object HiddenDetect {
         names: Map<HiddenLine, String> = defaultNames(),
     ): Map<HiddenLine, HiddenVerdict>? {
         if (careers.isEmpty()) return null
+        // 2026-12-01 真机数据：0x9b60 返回的是「彩虹画室/迷雾侦探所/星尘魔法塔/咕噜厨房/
+        // 竹影武馆/风铃旅社」这些**打工场所**，外加两个未解锁的 `???`。里面**没有任何一条**
+        // 叫「武术家/造梦师/大明星」——那三个名字来自攻略，不是这份列表里的名字。
+        //
+        // 所以：一条都匹配不上时**返回 null**，表示"这份列表对隐藏职业判断帮不上忙"，
+        // 让上层退回公式估算并如实标注"可能误判"。绝不能假装"游戏说未解锁"——
+        // 那会让用户以为检测生效了，实际上永远等不到解锁。
+        val hits = HiddenLine.all().mapNotNull { line -> careers.firstOrNull { it.name == names[line] } }
+        if (hits.isEmpty()) return null
         val out = LinkedHashMap<HiddenLine, HiddenVerdict>()
         for (line in HiddenLine.all()) {
-            val want = names[line]
-            // 按名字找；名字可能被服务器写成 ???（未解锁时），那就只能靠 statusCode
-            val hit = careers.firstOrNull { it.name == want && want != null }
-                ?: careers.firstOrNull { it.name == want }
-            when {
-                hit == null -> out[line] = HiddenVerdict(
-                    line, unlocked = false, source = CareerSource.GAME_LIST,
-                    detail = "职业列表里没有「$want」，按未解锁算",
-                )
-                else -> out[line] = HiddenVerdict(
-                    line, unlocked = hit.unlocked, source = CareerSource.GAME_LIST,
-                    detail = "statusCode=${hit.statusCode} name=${hit.name}",
-                )
+            val hit = careers.firstOrNull { it.name == names[line] }
+            out[line] = if (hit == null) {
+                HiddenVerdict(line, unlocked = false, source = CareerSource.GAME_LIST,
+                    detail = "职业列表里没有「${names[line]}」")
+            } else {
+                HiddenVerdict(line, unlocked = hit.unlocked, source = CareerSource.GAME_LIST,
+                    detail = "statusCode=${hit.statusCode} name=${hit.name}")
             }
         }
         return out

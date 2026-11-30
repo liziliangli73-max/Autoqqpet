@@ -408,6 +408,36 @@ object Parsers {
         return Attributes(s, i, c)
     }
 
+    /**
+     * 0x9b62 职业树里**所有**「属性 当前/门槛」对，连同其前文（通常是职业名）。
+     *
+     * 为什么要这个（2026-12-01）：隐藏职业的解锁门槛只能从这份文案里拿，而三属性总量
+     * 只用了分母为 0 的那一组。这里保留全部，好让「这个职业还差多少」有服务器原话支撑，
+     * 而不是靠攻略的 2.4 倍率估算。纯解析，不改任何决策。
+     */
+    data class AttrReq(val attr: String, val current: Long, val need: Long, val context: String) {
+        val gap: Long get() = (need - current).coerceAtLeast(0)
+        /** 门槛为 0 = 这是"总量"那一组，不是某个职业的要求。 */
+        val isTotal: Boolean get() = need == 0L
+    }
+
+    fun attrRequirements(body: ByteArray): List<AttrReq> {
+        if (body.isEmpty()) return emptyList()
+        val text = String(body, Charsets.UTF_8)
+        val out = ArrayList<AttrReq>()
+        for (m in ATTR_PAIR.findAll(text)) {
+            val start = (m.range.first - 40).coerceAtLeast(0)
+            val ctx = text.substring(start, m.range.first).replace(Regex("[\\u0000-\\u001f]"), " ").trim()
+            out += AttrReq(
+                attr = m.groupValues[1],
+                current = m.groupValues[2].toLongOrNull() ?: 0L,
+                need = m.groupValues[3].toLongOrNull() ?: 0L,
+                context = ctx.takeLast(40),
+            )
+        }
+        return out
+    }
+
     private val TARGET_PAGE = Regex("target_page=(\\d+)")
 
     /** 0x9abe_0 每日经验：body f1=倍率(float) f2=今日经验 f3=上限 f4*=子任务（字段表见交接 §9.3）。 */

@@ -255,6 +255,16 @@ class SideTasks(
         val r = PetResult.read { service.profile.attributes() }
         val a = r.getOrNull() ?: run { log("💪 读三属性失败：${r.describe()}"); return null }
         view.attrs = a; view.attrsAt = System.currentTimeMillis()
+        // 顺带把职业树里的「属性 当前/门槛」全部留下（2026-12-01）：隐藏职业到底要多少、
+        // 叫什么名字，只有这份文案里有；之前只取了分母为 0 的总量那一组，其余全丢了。
+        runCatching { service.profile.attrRequirements() }
+            .onSuccess { reqs ->
+                view.attrRequirements = reqs
+                view.attrReqAt = System.currentTimeMillis()
+                val careers = reqs.count { !it.isTotal }
+                if (careers > 0) log("🌳 职业树读到 $careers 条职业门槛")
+            }
+            .onFailure { log("🌳 读职业树门槛失败：${it.message?.take(60)}") }
         return null
     }
 

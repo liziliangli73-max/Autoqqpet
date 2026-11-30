@@ -41,6 +41,10 @@ class ProfileApi(private val s: PetSession) {
     fun attributes(petId: String = s.ensurePetId()): Attributes? =
         Parsers.attributes(s.read(Commands.JOB_TREE, pb { str(1, petId); num(100, Proto.OUTDOOR_V) }))
 
+    /** 诊断用：0x9b62 职业树里所有「属性 当前/门槛」对（含前文），看隐藏职业的真实要求。 */
+    fun attrRequirements(): List<io.github.juwanhwang.autoqqpet.pet.parse.Parsers.AttrReq> =
+        Parsers.attrRequirements(s.read(Commands.JOB_TREE, pb { str(1, s.ensurePetId()); num(100, Proto.OUTDOOR_V) }))
+
     /** 每日经验 DAILY_EXP(0x9abe_0) `{1:petId, 2:1}`（交接 §9.2–9.4）。 */
     fun dailyExp(): DailyExp? = Parsers.dailyExp(s.read(Commands.DAILY_EXP, pb { str(1, s.ensurePetId()); num(2, 1) }))
 }

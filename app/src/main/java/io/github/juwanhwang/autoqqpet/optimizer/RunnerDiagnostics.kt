@@ -55,6 +55,22 @@ object RunnerDiagnostics {
             }
             s.adventures.forEach { appendLine("  冒险 ${it.name} ${if (it.durationSec in 1..299) "${it.durationSec}s" else "${it.durationMin}min"} can=${it.canDo} rate=${"%.1f".format(planner.adventureRate(it))}") }
         }
+        // 0x9b62 职业树里的「属性 当前/门槛」（2026-12-01）：隐藏职业到底叫什么、要多少，
+        // 只有服务器这份文案里有。之前只取了三属性总量那一组，其余全丢了。
+        runCatching {
+            val reqs = io.github.juwanhwang.autoqqpet.hook.HostRuntime.view.attrRequirements
+            if (reqs.isEmpty()) {
+                appendLine("【职业门槛】未读到（0x9b62 还没采过；属性读取开关打开后每小时一次）")
+            } else {
+                val careers = reqs.filter { !it.isTotal }
+                appendLine("【职业门槛】共 ${reqs.size} 条（其中职业 ${careers.size} 条）：")
+                careers.take(40).forEach { r ->
+                    appendLine("  ${r.attr} ${r.current}/${r.need} 还差 ${r.gap}" +
+                        (if (r.context.isNotBlank()) "  ← ${r.context}" else ""))
+                }
+                if (careers.size > 40) appendLine("  …另有 ${careers.size - 40} 条")
+            }
+        }
         appendLine("【学园阶段】${stage ?: "?"}")
         appendLine("【当日计数】${daily.snapshot()}")
         appendLine("【今日实收】${daily.rewards().entries.joinToString(" ") { "${it.key}+${it.value}" }.ifBlank { "暂无" }} ｜ 起始金币 ${daily.goldStart()}")

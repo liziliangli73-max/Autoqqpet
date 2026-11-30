@@ -35,12 +35,33 @@ class HiddenDetectTest {
         assertFalse(v[HiddenLine.CHARM]!!.unlocked)
     }
 
-    @Test fun gameListNameQuestionMarkMeansLocked() {
-        // 名字为 ??? 也算未解锁（即使 statusCode 看起来正常）
-        val careers = listOf(CareerInfo("???", 7, statusCode = 0))
-        val v = HiddenDetect.fromGameList(careers)!!
-        // 名字对不上武术家 → 按"列表里没有"处理
-        assertFalse(v[HiddenLine.STRENGTH]!!.unlocked)
+    @Test fun questionMarkNameIsLockedAtCareerLevel() {
+        // 服务器把未解锁职业的名字写成 ???（statusCode=3 同时出现）。
+        // 判定在 CareerInfo.unlocked 里：名字 ??? 或 status=3 都算未解锁。
+        assertFalse("名字 ??? → 未解锁", CareerInfo("???", 7, statusCode = 0).unlocked)
+        assertFalse("status=3 → 未解锁", CareerInfo("武术家", 7, statusCode = 3).unlocked)
+        assertTrue("名字正常 + status=0 → 已解锁", CareerInfo("武术家", 7, statusCode = 0).unlocked)
+    }
+
+    @Test fun realWorldListHasNoHiddenCareerNames() {
+        // 2026-12-01 真机实测的 0x9b60 原始返回：只有打工场所 + 两个未解锁的 ???
+        // 里面没有任何一条叫「武术家/造梦师/大明星」→ 这份列表帮不上忙，必须返回 null，
+        // 绝不能假装"游戏说未解锁"（那会让用户以为检测生效、实际永远等不到）。
+        val real = listOf(
+            CareerInfo("彩虹画室", 1, 0), CareerInfo("迷雾侦探所", 2, 0), CareerInfo("星尘魔法塔", 3, 0),
+            CareerInfo("咕噜厨房", 4, 0), CareerInfo("竹影武馆", 5, 0),
+            CareerInfo("???", 6, 3, "还没有解锁这个职业"), CareerInfo("???", 7, 3, "还没有解锁这个职业"),
+            CareerInfo("风铃旅社", 8, 0),
+        )
+        assertNull("列表里没有隐藏职业名 → 返回 null，退回公式并如实标注", HiddenDetect.fromGameList(real))
+    }
+
+    @Test fun partialMatchStillJudges() {
+        // 只要有一条能对上，就还是有用的
+        val mixed = listOf(CareerInfo("武术家", 6, 3))
+        val v = HiddenDetect.fromGameList(mixed)
+        assertNotNull(v)
+        assertFalse("status=3 → 未解锁", v!![HiddenLine.STRENGTH]!!.unlocked)
     }
 
     @Test fun emptyListReturnsNull() {
