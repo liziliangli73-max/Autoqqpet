@@ -245,6 +245,53 @@ internal fun YesterdayCard(r: FullSnapshot.DayReport) {
     }
 }
 
+/**
+ * 近 7 天趋势（2026-12-01）：学习/打工次数用柱、金币变化画折线。
+ * 数据来自每日归档报告（DailyStore.reportHistory），没有历史时整块不显示。
+ */
+@Composable
+internal fun TrendCard(history: List<FullSnapshot.HistoryPoint>) {
+    if (history.size < 2) return
+    val c = Aevum.colors
+    val days = history.takeLast(7)
+    val maxCount = days.maxOf { it.study + it.work }.coerceAtLeast(1)
+    Column {
+        SectionLabel("近 ${days.size} 天")
+        AevumCard(contentPadding = PaddingValues(Space.lg)) {
+            // 次数柱：学习 + 打工堆叠
+            Row(
+                Modifier.fillMaxWidth().height(56.dp),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+            ) {
+                days.forEach { d ->
+                    val total = d.study + d.work
+                    Column(Modifier.weight(1f), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                        Column(Modifier.fillMaxWidth().height((48f * total / maxCount).coerceAtLeast(3f).dp)) {
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.fillMaxWidth().weight(d.work.coerceAtLeast(0).toFloat().coerceAtLeast(0.001f))
+                                    .background(c.work, RoundedCornerShape(2.dp)),
+                            )
+                            androidx.compose.foundation.layout.Box(
+                                Modifier.fillMaxWidth().weight(d.study.coerceAtLeast(0).toFloat().coerceAtLeast(0.001f))
+                                    .background(c.study, RoundedCornerShape(2.dp)),
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(d.day.takeLast(5), style = AevumType.caption, color = c.inkMuted, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                "柱 = 学习+打工次数（共 ${days.sumOf { it.study + it.work }} 次）；" +
+                    "金币合计 " + (days.sumOf { it.goldDelta }.let { if (it >= 0) "+$it" else "$it" }),
+                style = AevumType.caption, color = c.inkMuted,
+            )
+        }
+    }
+}
+
 /** 昨日某项实收合计（按归一后的名字取：旧报告里的变体名、带尾部运算符的脏名都洗净后算进本体）。 */
 private fun FullSnapshot.DayReport.rewardGain(name: String): Long =
     rewards.filter { Parsers.cleanRewardName(it.first) == name }.sumOf { it.second }

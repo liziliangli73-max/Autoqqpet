@@ -100,6 +100,14 @@ object SettingKeys {
     val AD_SWEEP_MAX = i("ad_sweep_max", 500, "历史广告补领每次扫描条数", "每次补领最多扫描多少条出门记录，0=不限（一直扫到最早一条），默认 500", 0L..2000L)
     val WORK_ITEM_ON = b("work_item_on", false, "打工自动用加成道具", "每趟打工开始后自动用一瓶打工加成道具（元气美式/波波奶茶等，每杯+500金币）；背包里没有就跳过")
     val STUDY_ITEM_ON = b("study_item_on", false, "学习自动用加成道具", "每趟学习开始后自动用一瓶学习加成道具（高钙奶/咕噜酸奶等，每杯+1属性）；每趟限 1 杯，背包里没有就跳过")
+    val STUDY_MAX = i("study_max", 0, "每天最多学习几次", "0=不限。达到上限后当天不再安排学习（排班模式不受影响），用来控量、防刷。", 0L..1000L)
+    val WORK_MAX = i("work_max", 0, "每天最多打工几次", "0=不限。达到上限后当天不再安排打工（排班模式不受影响）。", 0L..1000L)
+    val GAP_JITTER_PCT = i("gap_jitter_pct", 20, "任务间隔随机抖动 %", "每趟之间的等待时间在「任务间隔」上下随机浮动这个百分比，避免固定节奏被识别成脚本。0=不抖动", 0L..50L)
+    val RESTART_QQ_ON = b(
+        "restart_qq_on", false, "连续唤不醒就重启 QQ",
+        "看门狗连续多次静默唤醒 QQ 仍收不到心跳时，结束 QQ 后台进程并通知你重开。" +
+            "默认关：重启会中断当前任务；只在「怎么唤都唤不回来」时才有用",
+    )
     val ITEM_FAIL_GUARD_ON = b(
         "item_fail_guard_on", true, "加成道具连败暂停",
         "连续 3 次用加成道具失败（被服务器拒、超时、报错）就暂停使用 30 分钟，期间照常开工开课、只是不喝道具；" +
@@ -145,7 +153,7 @@ object SettingKeys {
         AUTO_ON, ATTR, ADV_MODE, AUTO_GOAL, STUDY_BRAKE, ADV_MAX, ADV_ONLY_NAME, ADV_WEATHER_RECALL_ON, WORK_CAREER, HIRE_ALERT_ON, RECALL_ON, RECALL_MODE, RECALL_EXTERNAL_ON, HIRE_ON, SCHEDULE_JSON,
         GOLD_RESERVE, ATTR_LOSS_BUDGET, STAMINA_FLOOR, CLEAN_FLOOR, FEED_FULL_ON, AUTO_BUY, BISCUIT_PRICE, SOAP_PRICE, HIRE_MAX, PK_ON, PK_BLACKLIST_ON_LOSS, PK_MAX,
         SETTLE_VIEW_ON, LEARN_REWARDS_ON, PROGRESS_ON, ENCOURAGE_TIMES, MAIL_CHECK_ON, CHECKIN_FOOD_ON, COINBAG_ON, COINBAG_MAX, COINBAG_EVERY_MIN, SVIP_GIFT_ON, DIARY_LIKE_ON, DAILY_ITEM_ON, AD_GIFT_ON, AD_COIN_ON, AD_BACKGROUND_CLAIM_ON, AD_SWEEP_MAX,
-        WORK_ITEM_ON, STUDY_ITEM_ON, ITEM_FAIL_GUARD_ON,
+        WORK_ITEM_ON, STUDY_ITEM_ON, ITEM_FAIL_GUARD_ON, STUDY_MAX, WORK_MAX, GAP_JITTER_PCT, RESTART_QQ_ON,
         FRIEND_CARE_ON, FRIEND_CARE_MAX, FRIEND_CARE_FLOOR, FRIEND_ONECLICK_ON, FRIEND_ONECLICK_MAX, DAILY_REPORT_ON,
         MAIL_CLAIM_ON, SETTLE_CLAIM_ON, ATTR_READ_ON, EXP_READ_ON, PK_MARGIN, SPARK_ON, SPARK_MAX, SPARK_PER_ROUND, SPARK_REMIND_ON,
         SPARK_TONIGHT_ON, SPARK_TONIGHT_AT, SPARK_RETURN_ON, PAT_ON, PAT_SPARK_ONLY, HIRED_POLL_ON, FEED_PUSH_ON,

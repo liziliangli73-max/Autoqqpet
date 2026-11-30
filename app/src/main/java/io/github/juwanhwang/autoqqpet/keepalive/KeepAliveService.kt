@@ -49,6 +49,10 @@ class KeepAliveService : Service() {
         private const val QQ = "com.tencent.mobileqq"
         private const val ACTION_CMD = "io.github.juwanhwang.autoqqpet.CMD"
         private const val STALE_SEC = 180   // QQ 侧每 60s 一帧心跳，超 3 分钟无心跳视为进程没了
+        /** 连续唤醒失败多少次后才考虑重启 QQ（默认关，见设置「连续唤不醒就重启 QQ」）。 */
+        private const val RESTART_AFTER_ATTEMPTS = 6
+        /** 两次重启之间至少隔这么久，避免反复重启。 */
+        private const val RESTART_COOLDOWN_MS = 30 * 60_000L
         /** 排定的唤醒过期多久仍没跑就算“被 Doze 吞了”（旧版 180s；10-15 停摆 12–16 分钟，缩到 90s 尽早补）。 */
         private const val OVERDUE_SEC = 90
         const val ACTION_CHECK = "io.github.juwanhwang.autoqqpet.WATCHDOG_CHECK"
@@ -97,6 +101,8 @@ class KeepAliveService : Service() {
         return (SILENT_RETRY_MS shl shift).coerceAtMost(MAX_SILENT_RETRY_MS)
     }
     private var lastReminder = ""
+    /** 上次重启 QQ 的时刻（冷却用，防反复重启）。 */
+    private var lastRestartAt = 0L
     /** 上一次发出去的常驻通知文本与健康度：没变就不重发（issue #34，见 [WakePolicy.shouldRepost]）。 */
     private var lastNotifText: String? = null
     private var lastNotifHealthy: Boolean? = null
@@ -333,6 +339,30 @@ class KeepAliveService : Service() {
         withWake { watchdogAction(sp, now) }
     }
 
+    /**
+     * 连续唤醒都救不回来时重启 QQ（用户可在设置里开/关）。
+     *
+     * 为什么是 killBackgroundProcesses：模块 App 没有 Root，`am force-stop` 用不了；
+     * killBackgroundProcesses 是普通权限（安装即授予），QQ 在后台时会被直接结束。
+     * 用 30 分钟冷却防止反复重启；重启后照例发通知让用户自己重开 QQ。
+     */
+    private fun tryRestartQq(why: String) {
+        val sp = getSharedPreferences(ModulePrefs.NAME, Context.MODE_PRIVATE)
+        if (!sp.getBoolean("restart_qq_on", false)) return
+        val now = System.currentTimeMillis()
+        if (now - lastRestartAt < RESTART_COOLDOWN_MS) return
+        lastRestartAt = now
+        val ok = runCatching {
+            (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+                .killBackgroundProcesses(QQ)
+            true
+        }.getOrElse { PLog.w(TAG, "重启 QQ 失败：${it.message?.take(60)}"); false }
+        reviveAttempts = 0
+        PLog.w(TAG, "🔄 连续 $RESTART_AFTER_ATTEMPTS 次唤不醒（$why）→ 已结束 QQ 后台进程（$ok），等用户重开")
+        StatusStore.note("看门狗：连续唤不醒，已重启 QQ（$ok）")
+        raiseAlert("$why；已尝试重启 QQ，请重新打开 QQ", true, false)
+    }
+
     /** [watchdog] 的动作段（已持唤醒锁）：按症状选一种最轻的救活手段。 */
     private fun watchdogAction(sp: android.content.SharedPreferences, now: Long) {
         val attr = sp.getString(ModulePrefs.KEY_ATTR, "力量") ?: "力量"
@@ -353,6 +383,9 @@ class KeepAliveService : Service() {
             PLog.w(TAG, "🚨 看门狗触发（$why）→ 静默唤进程 + 补发auto（第 $reviveAttempts 次，下次间隔 ${silentRetryMs() / 1000}s）")
             // 静默唤了好几轮仍无心跳：只发通知让用户自己点，绝不抢前台
             if (reviveAttempts >= 3) raiseAlert(why, since < 0, false)
+            // 连唤多次都救不回来 → 可选重启 QQ（2026-12-01，用户要求；默认关）。
+            // 用 killBackgroundProcesses 结束 QQ 后台进程（QQ 不会被拉到前台，这也符合"不抢屏幕"）。
+            if (reviveAttempts >= RESTART_AFTER_ATTEMPTS) tryRestartQq(why)
             return
         }
         if (netBadSec > 0) {

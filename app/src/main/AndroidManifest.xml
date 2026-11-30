@@ -10,6 +10,7 @@
     <!-- 以前这里有一个可选的 SYSTEM_ALERT_WINDOW：它唯一的用途是让看门狗在后台把 QQ 拉到前台。
          2026-10-13 定下“任何时候都不打扰用户”后这条路径已删除，权限也一并删（不再申请任何用不到的权限）；
          恢复只用静默唤进程/试绑服务，真需要用户动手时只发通知。 -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 

@@ -99,6 +99,13 @@ data class RunnerConfig(
      * 背包里没有道具不算失败（只是跳过）。
      */
     val itemFailGuardOn: Boolean = true,
+    /** 每天最多学习/打工次数（0=不限；排班模式不受影响）。 */
+    val studyMaxPerDay: Int = 0,
+    val workMaxPerDay: Int = 0,
+    /** 任务间隔随机抖动百分比（0=固定）。 */
+    val gapJitterPct: Int = 20,
+    /** 连续唤不醒 QQ 时是否尝试重启它（默认关，见 SettingKeys.RESTART_QQ_ON）。 */
+    val restartQqOn: Boolean = false,
     /** 火花类：自动摸好友（0x96a6，好友心情 +2），名单口径与火花一致。 */
     val patOn: Boolean = false,
     /** 只摸有火花的好友。 */
@@ -180,6 +187,10 @@ data class RunnerConfig(
                 workItemOn = K.bool(sp, K.WORK_ITEM_ON),
                 studyItemOn = K.bool(sp, K.STUDY_ITEM_ON),
                 itemFailGuardOn = K.bool(sp, K.ITEM_FAIL_GUARD_ON),
+                studyMaxPerDay = K.int(sp, K.STUDY_MAX),
+                workMaxPerDay = K.int(sp, K.WORK_MAX),
+                gapJitterPct = K.int(sp, K.GAP_JITTER_PCT),
+                restartQqOn = K.bool(sp, K.RESTART_QQ_ON),
                 patOn = K.bool(sp, K.PAT_ON),
                 patSparkOnly = K.bool(sp, K.PAT_SPARK_ONLY),
                 friendCareOn = K.bool(sp, K.FRIEND_CARE_ON),

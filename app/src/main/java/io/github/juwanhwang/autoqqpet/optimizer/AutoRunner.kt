@@ -164,7 +164,7 @@ class AutoRunner(
      * 没设间隔 / 还没有结案时刻 → 不排，返回 false，调用方走原有兜底。
      */
     private fun armTaskGapWake(): Boolean {
-        val at = TaskGapWake.atMillis(daily.lastTaskEnd(), config.taskGapSec) ?: return false
+        val at = TaskGapWake.atMillis(daily.lastTaskEnd(), config.taskGapSec, config.gapJitterPct) ?: return false
         armAt(at, "task-gap")
         return true
     }
@@ -921,7 +921,10 @@ class AutoRunner(
         )
     }
 
-    private fun decide(snap: Snapshot): Decision {
+    private fun decide(raw: Snapshot): Decision {
+        // 每日学习/打工次数上限（2026-12-01，用户要求）：达到上限就当天不再安排该类任务。
+        // 排班模式不受影响——那是用户自己排的，动它会让步进度卡死。
+        val snap = if (config.scheduleMode) raw else withDailyCaps(raw)
         activeStep = null
         var why = ""
         var code = ""
@@ -987,6 +990,23 @@ class AutoRunner(
         }
     }
 
+    /**
+     * 按「每天最多学习/打工几次」把到量的那一类从候选里摘掉。
+     * 只摘学习或打工，冒险/照顾不受影响；两类都到量时交给下层返回休息。
+     */
+    private fun withDailyCaps(snap: Snapshot): Snapshot {
+        val cap = DailyCaps.eval(daily.count("study"), daily.count("work"), config.studyMaxPerDay, config.workMaxPerDay)
+        val studyHit = cap.dropStudy
+        val workHit = cap.dropWork
+        if (!studyHit && !workHit) return snap
+        if (studyHit) log("⏸️ 今日学习已达上限 ${config.studyMaxPerDay} 次，今晚不再排学习")
+        if (workHit) log("⏸️ 今日打工已达上限 ${config.workMaxPerDay} 次，今晚不再排打工")
+        return snap.copy(
+            courses = if (studyHit) emptyList() else snap.courses,
+            jobs = if (workHit) emptyList() else snap.jobs,
+        )
+    }
+
     private fun decideAdventureOnly(snap: Snapshot): Decision {
         if (snap.advGoldCapped) { log("⚠️ 只冒险：今日冒险金币已达上限，回退常规决策"); return planner.decide(snap) }
         if (snap.adventureLeft <= 0) { log("⚠️ 只冒险：今日已达冒险上限(${config.adventureMaxPerDay})，回退常规决策"); return planner.decide(snap) }
@@ -1001,7 +1021,7 @@ class AutoRunner(
     private fun taskGapWaitMs(): Long {
         val lastEnd = daily.lastTaskEnd()
         return if (lastEnd > 0 && config.taskGapSec > 0)
-            lastEnd + config.taskGapSec * 1000L - System.currentTimeMillis()
+            lastEnd + TaskGapWake.gapMs(config.taskGapSec, config.gapJitterPct) - System.currentTimeMillis()
         else 0L
     }
 
@@ -1651,6 +1671,20 @@ class AutoRunner(
  * 否则结案处理本身耗时超过间隔时又要多等一轮。
  */
 internal object TaskGapWake {
-    fun atMillis(lastEndMs: Long, gapSec: Int): Long? =
-        if (lastEndMs > 0 && gapSec > 0) lastEndMs + gapSec * 1000L else null
+
+    /**
+     * 实际等待时长：在 [gapSec] 上下随机浮动 ±[jitterPct]%（2026-12-01，用户要求防固定节奏）。
+     * 纯函数、随机源可注入，便于单测锁定边界。
+     */
+    fun gapMs(gapSec: Int, jitterPct: Int, rnd: java.util.Random = java.util.Random()): Long {
+        val base = gapSec.coerceAtLeast(0) * 1000L
+        if (base <= 0L) return 0L
+        val pct = jitterPct.coerceIn(0, 50)
+        if (pct == 0) return base
+        val span = base * pct / 100
+        return (base - span) + (rnd.nextDouble() * 2 * span).toLong()
+    }
+
+    fun atMillis(lastEndMs: Long, gapSec: Int, jitterPct: Int = 0, rnd: java.util.Random = java.util.Random()): Long? =
+        if (lastEndMs > 0 && gapSec > 0) lastEndMs + gapMs(gapSec, jitterPct, rnd) else null
 }

@@ -24,6 +24,8 @@ data class FullSnapshot(
     val decision: String?,
     /** 召回相关设置（显式字段，界面不许去解析摘要字符串猜）；旧快照没有就 null。 */
     val config: SnapConfig? = null,
+    /** 多日趋势：最近若干天各日的次数与金币变化（2026-12-01）。 */
+    val reportHistory: List<HistoryPoint> = emptyList(),
 ) {
     @Immutable
     data class PetValues(
@@ -65,6 +67,10 @@ data class FullSnapshot(
         /** 已确认是被好友雇走的（state=51 + 0x994a 通知）。 */
         val hired: Boolean = false,
     )
+
+    /** 趋势图上的一个点（一天）。 */
+    @Immutable
+    data class HistoryPoint(val day: String, val study: Int, val work: Int, val adventure: Int, val goldDelta: Int)
 
     /** 快照 config 里与召回有关的设置原值（缺字段 = null，界面据此决定文案，不猜摘要）。 */
     @Immutable
@@ -181,6 +187,14 @@ data class FullSnapshot(
                 activityText = act?.str("text"),
                 decision = act?.str("decision"),
                 config = o.optJSONObject("config")?.let(::config),
+                reportHistory = o.optJSONArray("report_history")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { i ->
+                        arr.optJSONObject(i)?.let { p ->
+                            HistoryPoint(p.optString("day"), p.optInt("study", 0), p.optInt("work", 0),
+                                p.optInt("adventure", 0), p.optInt("gold_delta", 0))
+                        }
+                    }
+                } ?: emptyList(),
             )
         }
 

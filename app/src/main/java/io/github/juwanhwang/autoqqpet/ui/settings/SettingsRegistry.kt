@@ -259,6 +259,41 @@ object SettingsRegistry {
             off = "不自动喝。",
             action = Backend.SETOPT, default = bd(K.STUDY_ITEM_ON),
         ),
+        NumberSetting(
+            K.STUDY_MAX.key, Group.PLAN, "每天最多学习几次", Glyphs.Book,
+            unit = "次", range = 0..1000, default = id(K.STUDY_MAX), presets = listOf(0, 20, 40, 80),
+            summary = { n -> if (n <= 0) "不限次数" else "到 $n 次后当天不再排学习（排班模式不受影响）" },
+            action = Backend.SETOPT, unlimitedValue = 0,
+        ),
+        NumberSetting(
+            K.WORK_MAX.key, Group.PLAN, "每天最多打工几次", Glyphs.Briefcase,
+            unit = "次", range = 0..1000, default = id(K.WORK_MAX), presets = listOf(0, 20, 40, 80),
+            summary = { n -> if (n <= 0) "不限次数" else "到 $n 次后当天不再排打工（排班模式不受影响）" },
+            action = Backend.SETOPT, unlimitedValue = 0,
+        ),
+        NumberSetting(
+            K.GAP_JITTER_PCT.key, Group.PLAN, "任务间隔随机抖动", Glyphs.Sliders,
+            unit = "%", range = 0..50, default = id(K.GAP_JITTER_PCT), presets = listOf(0, 10, 20, 40),
+            summary = { n -> if (n <= 0) "固定间隔，节奏规律" else "间隔在 ±$n% 内随机浮动，不那么像脚本" },
+            action = Backend.SETOPT, unlimitedValue = 0,
+        ),
+        Toggle(
+            K.RESTART_QQ_ON.key, Group.KEEPALIVE, "连续唤不醒就重启 QQ", Glyphs.Bolt,
+            on = "看门狗连续多次静默唤醒 QQ 仍没有心跳时，结束 QQ 后台进程并通知你重开。会中断当前任务。",
+            off = "只静默唤醒并发通知，绝不重启 QQ。",
+            action = Backend.SETOPT, default = bd(K.RESTART_QQ_ON),
+            confirmOn = {
+                DialogSpec(
+                    title = "允许重启 QQ？",
+                    message = "只有在「连续多次静默唤醒都没有心跳」时才会动手，平时不会。\n\n" +
+                        "重启会结束 QQ 后台进程，正在进行的任务会被中断（任务按已结算的算，不会丢奖励）；" +
+                        "之后需要你自己重新打开 QQ，模块会发通知提醒。\n\n" +
+                        "目的：有些情况下进程活着但循环已死，光唤醒救不回来。",
+                    confirm = "允许",
+                    dismiss = "先不用",
+                )
+            },
+        ),
         Toggle(
             K.ITEM_FAIL_GUARD_ON.key, Group.PLAN, "加成道具连败暂停", Glyphs.Shield,
             on = "连续 3 次用道具失败就自动停用 30 分钟，期间照常开工开课、只是不喝道具。避免服务器拒绝时反复重试（浪费道具、容易触发风控）。",
@@ -684,15 +719,17 @@ object SettingsRegistry {
         ),
         Toggle(
             K.FRIEND_ONECLICK_ON.key, Group.FRIEND_CARE, "好友一键照顾", Glyphs.Sparkle,
-            on = "对需要照顾的好友用 QQ 的一键照顾，道具不够时服务器会直接扣金币。",
-            off = "不用一键照顾。",
+            on = "对需要照顾的好友用 QQ 的一键照顾，道具不够时服务器会直接扣金币。\n注意：一键照顾**不计入护理勋章进度**，要拿勋章必须逐次手动喂食/洗澡（关掉本项、用「替好友喂食洗澡」）。",
+            off = "不用一键照顾（要拿护理勋章就应该这样，改走逐次喂食洗澡）。",
             action = Backend.SETOPT, default = bd(K.FRIEND_ONECLICK_ON),
             confirmOn = { env ->
                 DialogSpec(
                     title = "一键照顾会花金币",
                     message = "道具不够时，服务器会自动用你的金币补上，花多少由服务器决定。\n\n" +
                         "每天最多 ${env.int(K.FRIEND_ONECLICK_MAX.key, id(K.FRIEND_ONECLICK_MAX))} 次。" +
-                        "同时开着「替好友喂食洗澡」时，以那个为准。",
+                        "同时开着「替好友喂食洗澡」时，以那个为准。\n\n" +
+                        "⚠️ **一键照顾不计入护理勋章进度**。如果目标是攒护理勋章，请关掉本项、" +
+                        "改开「替好友喂食洗澡」让它逐次手动喂/洗（据同类项目实测，一键不计勋章）。",
                     confirm = "打开",
                     dismiss = "先不用",
                 )

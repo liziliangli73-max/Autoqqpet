@@ -92,6 +92,9 @@ class DailyStore(context: Context) {
     }
 
     companion object {
+        /** 多日趋势：保留多少天的归档报告（2026-12-01）。 */
+        private const val REPORT_HISTORY_MAX = 14
+        private const val REPORT_ARCHIVE_MAX = 14
         /** 任务台账比日志长寿：每条任务一行，专治“汇总数对不上但现场日志已被冲掉”这类问题。
          * 上限要盖住一整天的行数：「今天」计数是从台账现算的，行被挤掉计数就跟着丢——
          * 最密口径（45 秒冒险 + 10 秒间隔）一天约 1600 趟，旧上限 300 在真机 2026-10-16
@@ -622,6 +625,36 @@ class DailyStore(context: Context) {
 
     /** 最近一件任务的结算时刻（任务间隔起算点）；按天清（rollDay 名单里）。 */
     /** 照顾 Ban 冷却的到期时刻（epoch ms，0=没在冷却）；键名由照顾的失败键派生（feed-fail → feed-fail-ban-until）。 */
+    // —— 多日趋势（2026-12-01，用户要求"近 7 天折线"）——
+    /** 归档时把当日报告压进历史，只留最近 [REPORT_HISTORY_MAX] 天。跨天不清。 */
+    private fun appendReportHistory(reportJson: String) {
+        if (reportJson.isBlank()) return
+        val day = runCatching { org.json.JSONObject(reportJson).optString("day") }.getOrDefault("")
+        val cur = reportHistory().filterNot { it == day }
+        val next = (cur + day).takeLast(REPORT_HISTORY_MAX)
+        prefs.edit().putString("report_history", next.joinToString(",")).apply()
+    }
+
+    /** 有报告的日期（升序），最多 [REPORT_HISTORY_MAX] 天。用于按天回读报告。 */
+    fun reportHistory(): List<String> =
+        (prefs.getString("report_history", "") ?: "").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** 读某一天的归档报告 JSON（不存在返回 null）。 */
+    fun reportOf(day: String): String? = runCatching {
+        val all = prefs.getString("report_archive", "") ?: return null
+        all.lineSequence().mapNotNull { line ->
+            line.split('|', limit = 2).takeIf { it.size == 2 && it[0] == day }?.get(1)
+        }.lastOrNull()
+    }.getOrNull()
+
+    /** 存一天的报告（覆盖同日），供 [reportOf] 读。 */
+    fun putReportOf(day: String, json: String) {
+        if (day.isBlank()) return
+        val keep = (prefs.getString("report_archive", "") ?: "").lineSequence()
+            .filter { it.isNotBlank() && !it.startsWith("$day|") }.toList()
+        prefs.edit().putString("report_archive", (keep + "$day|$json").takeLast(REPORT_ARCHIVE_MAX).joinToString("\n")).apply()
+    }
+
     fun banUntilMs(failKey: String): Long = prefs.getLong("$failKey-ban-until", 0L)
 
     /** 加成道具的连续失败计数（键自带类型前缀，学习/打工分开计）。 */
@@ -1364,6 +1397,8 @@ class DailyStore(context: Context) {
             rewards = yRewards, decisions = decisionStats(),
         )
         prefs.edit().putString("report_last", json).apply()
+        appendReportHistory(json)
+        runCatching { putReportOf(java.time.LocalDate.ofEpochDay(day.toLong()).toString(), json) }
         PLog.i("DailyStore", "📊 昨日报告已归档：${DailyReport.oneLine(json)}")
     }
 

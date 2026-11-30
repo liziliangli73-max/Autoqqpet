@@ -101,6 +101,24 @@ object StatusSnapshot {
             o.put("report_last", d.lastReport().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
         }
 
+        // 多日趋势（2026-12-01）：最近 14 天各日的次数与金币变化，界面画趋势用。
+        val trend = JSONArray()
+        if (d != null) {
+            for (day in d.reportHistory()) {
+                val raw = d.reportOf(day) ?: continue
+                val r = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+                // DailyReport 的字段是**顶层**的（study/work/adventure/gold_delta），不嵌在 counts 里
+                trend.put(
+                    JSONObject()
+                        .put("day", day)
+                        .put("study", r.optInt("study", 0))
+                        .put("work", r.optInt("work", 0))
+                        .put("adventure", r.optInt("adventure", 0))
+                        .put("gold_delta", r.optInt("gold_delta", 0)),
+                )
+            }
+        }
+        o.put("report_history", trend)
         o.put("next_wake_at", nextWakeAt)
         o.put("health", JSONObject()
             .put("last_tick_at", v.lastTickAt)

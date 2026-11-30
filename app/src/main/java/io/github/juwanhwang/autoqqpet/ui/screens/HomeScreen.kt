@@ -366,10 +366,12 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
             item(key = "timeline") {
                 Staggered(8) { Timeline(snap, now) }
             }
+            val trend = snap.full?.reportHistory.orEmpty()
+            if (trend.size >= 2) {
+                item(key = "trend") { Staggered(10) { TrendCard(trend) } }
+            }
             snap.full?.yesterday?.let { r ->
-                item(key = "yesterday") {
-                    Staggered(9) { YesterdayCard(r) }
-                }
+                item(key = "yesterday") { Staggered(9) { YesterdayCard(r) } }
             }
             item(key = "footer") {
                 Text(
