@@ -195,6 +195,7 @@ class LiveState(context: Context) {
             hiddenTarget = full?.config?.hiddenTarget.orEmpty(),
             hiddenLine = full?.config?.hiddenLine.orEmpty(),
             hiddenDone = full?.config?.hiddenDone.orEmpty(),
+            hiddenSource = full?.config?.hiddenSource.orEmpty(),
             status = status,
             lastHeartbeatAt = hbAt,
             nextWakeAt = StatusStore.nextWakeAt,

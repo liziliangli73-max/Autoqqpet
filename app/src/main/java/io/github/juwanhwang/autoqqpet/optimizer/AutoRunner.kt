@@ -707,16 +707,36 @@ class AutoRunner(
      */
     private fun hiddenTargetFor(attrs: io.github.juwanhwang.autoqqpet.pet.Attributes): Attr? {
         var done = daily.hiddenDone()
-        val fresh = HiddenProgress.detectUnlocked(attrs) - done
-        if (fresh.isNotEmpty()) {
-            fresh.forEach { daily.addHiddenDone(it) }
-            done = done + fresh
-            log("🏆 检测到隐藏职业已解锁：" + fresh.joinToString("、") { it.careerName } +
-                "（属性 力量${attrs.strength}/智力${attrs.intel}/魅力${attrs.charm}）")
+
+        // —— 权威检测：游戏职业列表的 statusCode（0x9b60）——
+        // 这是唯一能**确定**"已解锁"的来源：服务器直接告诉你这个职业开没开。
+        // 公式估算做不到这一点（阈值是攻略经验值，且解锁要"上课抽奖"、带随机性）。
+        val gameList = HiddenDetect.fromGameList(CatalogReader.lastCareersFull())
+        if (gameList != null) {
+            val byGame = gameList.filterValues { it.unlocked }.keys
+            val fresh = byGame - done
+            if (fresh.isNotEmpty()) {
+                fresh.forEach { daily.addHiddenDone(it) }
+                done = done + fresh
+                log("🏆 检测到隐藏职业已解锁（游戏职业列表）：" +
+                    fresh.joinToString("、") { "${it.careerName}（${gameList[it]?.detail}）" })
+            }
+        } else {
+            // 读不到职业列表 → 退回公式估算，并**明确标注是估算**
+            val fresh = HiddenProgress.detectUnlocked(attrs) - done
+            if (fresh.isNotEmpty()) {
+                fresh.forEach { daily.addHiddenDone(it) }
+                done = done + fresh
+                log("🏆 疑似隐藏职业已解锁（公式估算，未读到职业列表，可能误判）：" +
+                    fresh.joinToString("、") { it.careerName })
+            }
         }
+
         val next = HiddenProgress.nextLine(attrs, done)
         view.hiddenLine = next
         view.hiddenDone = done
+        // 进度进诊断：哪条路、依据是什么来源
+        view.hiddenVerdicts = HiddenDetect.merge(gameList, HiddenDetect.fromFormula(attrs))
         return next?.attr
     }
 

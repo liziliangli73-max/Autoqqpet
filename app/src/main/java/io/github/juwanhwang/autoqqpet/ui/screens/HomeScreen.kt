@@ -302,6 +302,18 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
                                             AevumType.caption, c.inkMuted,
                                             modifier = Modifier.padding(horizontal = Space.xs),
                                         )
+                                        // 判定依据要说清：游戏直接说的才算数，公式只是估算
+                                        val src = when (snap.hiddenSource) {
+                                            "GAME_LIST" -> "解锁状态：游戏职业列表直接报告（可靠）"
+                                            "GAME_REQUIREMENT" -> "解锁状态：服务器给的门槛（可靠）"
+                                            "FORMULA" -> "解锁状态：按攻略公式估算（可能不准）"
+                                            else -> ""
+                                        }
+                                        if (src.isNotEmpty()) {
+                                            Spacer(Modifier.height(Space.xs))
+                                            FadingText(src, AevumType.caption, c.inkMuted,
+                                                modifier = Modifier.padding(horizontal = Space.xs))
+                                        }
                                     }
                                 }
                                 AnimatedVisibility(visible = snap.autoGoal == "points") {

@@ -150,6 +150,8 @@ data class PetSnapshot(
     val hiddenLine: String = "",
     /** 隐藏职业优先：已解锁的路线列表。 */
     val hiddenDone: List<String> = emptyList(),
+    /** 当前那条路的判定依据（GAME_LIST/GAME_REQUIREMENT/FORMULA）。 */
+    val hiddenSource: String = "",
 ) {
     companion object {
         val EMPTY = PetSnapshot(

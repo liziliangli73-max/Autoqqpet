@@ -145,6 +145,17 @@ object StatusSnapshot {
             // 隐藏职业进度：在练哪条、哪几条已解锁（界面显示"武术家 ✓ / 造梦师 进行中"）
             .put("hidden_line", v.hiddenLine?.name ?: "")
             .put("hidden_done", JSONArray().apply { v.hiddenDone.forEach { put(it.name) } })
+            // 判定依据：游戏职业列表（权威）/ 服务器门槛 / 公式估算（兜底）。用户要能看出可信度。
+            .put("hidden_source", v.hiddenVerdicts[v.hiddenLine]?.source?.name ?: "")
+            .put("hidden_verdicts", JSONObject().apply {
+                v.hiddenVerdicts.forEach { (line, verdict) ->
+                    put(line.name, JSONObject()
+                        .put("unlocked", verdict.unlocked)
+                        .put("source", verdict.source.name)
+                        .put("gap", verdict.gap)
+                        .put("detail", verdict.detail))
+                }
+            })
             .put("summary", cfg.summary())
             .put("settings_at", rt.settings()?.getLong(io.github.juwanhwang.autoqqpet.store.SettingsStamp.KEY, 0L) ?: 0L))
         return o.toString()

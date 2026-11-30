@@ -126,8 +126,18 @@ class CatalogReader(
         private val memJobs = HashMap<Long, List<SceneOption>>()
         private val memNames = HashMap<Long, String>()
         @Volatile private var lastCareersMem: List<CareerInfo> = emptyList()
+        /**
+         * 上一份**完整**职业列表（含未解锁的，名字可能是 `???`）。
+         *
+         * 为什么要单独留一份：[lastCareersMem] 只存已解锁的（岗位决策只需要那些），
+         * 但隐藏职业的解锁检测恰恰要**看未解锁项什么时候变成已解锁**——把未解锁的丢了就检测不了。
+         */
+        @Volatile private var lastCareersFull: List<CareerInfo> = emptyList()
 
-        fun resetMemoryForTest() { synchronized(memJobs) { memJobs.clear(); memNames.clear() }; lastCareersMem = emptyList(); coldReason = "启动" }
+        /** 最近一次读到的完整职业列表（含未解锁）；空 = 还没读到过。 */
+        fun lastCareersFull(): List<CareerInfo> = lastCareersFull
+
+        fun resetMemoryForTest() { synchronized(memJobs) { memJobs.clear(); memNames.clear() }; lastCareersMem = emptyList(); lastCareersFull = emptyList(); coldReason = "启动" }
 
         /** 游戏日：每天 5:00（设备本地时区）刷新。 */
         fun gameDay(ms: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long =
@@ -243,6 +253,8 @@ class CatalogReader(
 
         val careers: List<CareerInfo> = if (!full && meta.careers.isNotEmpty()) meta.careers else {
             val careersR = counted("careers") { fetchCareers() }
+            // 先存完整列表（含未解锁）供隐藏职业检测用，再筛已解锁的给岗位决策
+            careersR.getOrNull()?.takeIf { it.isNotEmpty() }?.let { lastCareersFull = it }
             careersR.getOrNull()?.filter { it.unlocked }?.also { fresh ->
                 lastCareersMem = fresh
                 if (meta.careers.isNotEmpty() && fresh.map { it.careerType }.toSet() != meta.careers.map { it.careerType }.toSet()) {

@@ -198,3 +198,141 @@ object HiddenProgress {
         Attr.STRENGTH -> "力量"; Attr.INTEL -> "智力"; Attr.CHARM -> "魅力"; else -> "属性"
     }
 }
+
+/**
+ * 隐藏职业的**权威解锁判据**（2026-11-30 追加，用户问「你能检测到什么时候解锁吗」）。
+ *
+ * 上一版只靠公式估算（主属性 ≥ 2.4 × 其余之和）。那只是**攻略经验值**，不是游戏口径，
+ * 有三个不可靠之处：
+ *  1. 阈值 2.0~2.4 是个区间，且随属性总量浮动（总量低时公式不准）；
+ *  2. 文档明确写着"每次上课 = 一次解锁判定"，也就是**解锁带随机性**，不是够数就必得；
+ *  3. 解锁后副属性继续涨会让倍率掉回阈值以下，公式会把"已解锁"判成"未解锁"。
+ *
+ * 游戏自己给了两个可靠来源：
+ *  - **[CareerSource.GAME_LIST]** `0x9b60` 职业总览的 `statusCode`：`3` 或名字为 `???` = 未解锁。
+ *    这是最直接的权威判据——服务器直接告诉你这个职业开没开。
+ *  - **[CareerSource.GAME_REQUIREMENT]** `0x9b62` 职业树文案里逐职业的 `力量当前/门槛`：
+ *    门槛是**服务器算好的**解锁要求，比攻略的 2.4 倍率准。当前 ≥ 门槛即达成（但可能仍在抽奖）。
+ *
+ * 本对象的职责：把"游戏说什么"翻译成"哪条路已解锁 / 下一条练哪个"，
+ * 并且在游戏数据读不到时**退回公式估算**并标明来源，让日志和界面能说清依据。
+ */
+enum class CareerSource {
+    /** 游戏职业总览的 statusCode（最权威）。 */
+    GAME_LIST,
+    /** 游戏职业树里的"当前/门槛"（权威，但只到"属性达标"，不保证已抽中）。 */
+    GAME_REQUIREMENT,
+    /** 攻略公式估算（兜底；游戏数据读不到时用）。 */
+    FORMULA,
+}
+
+/** 一条隐藏职业路线的判定结果。 */
+data class HiddenVerdict(
+    val line: HiddenLine,
+    val unlocked: Boolean,
+    /** 依据来源。 */
+    val source: CareerSource,
+    /** 还差多少（GAME_REQUIREMENT 下是服务器门槛差；FORMULA 下是公式差；GAME_LIST 未解锁时可能为 0=未知）。 */
+    val gap: Long = 0,
+    /** 人类可读说明（进日志/诊断）。 */
+    val detail: String = "",
+)
+
+object HiddenDetect {
+
+    /**
+     * 用**游戏职业列表**（`0x9b60` 的 statusCode）判定。
+     *
+     * @param careers 服务器返回的职业条目（含未解锁的，名字可能是 `???`）
+     * @param names 各路线对应的职业名（用于匹配；匹配不上就靠 statusCode）
+     * @return 判定结果；列表为空返回 null（读不到，交给上层换来源）
+     */
+    fun fromGameList(
+        careers: List<io.github.juwanhwang.autoqqpet.pet.CareerInfo>,
+        names: Map<HiddenLine, String> = defaultNames(),
+    ): Map<HiddenLine, HiddenVerdict>? {
+        if (careers.isEmpty()) return null
+        val out = LinkedHashMap<HiddenLine, HiddenVerdict>()
+        for (line in HiddenLine.all()) {
+            val want = names[line]
+            // 按名字找；名字可能被服务器写成 ???（未解锁时），那就只能靠 statusCode
+            val hit = careers.firstOrNull { it.name == want && want != null }
+                ?: careers.firstOrNull { it.name == want }
+            when {
+                hit == null -> out[line] = HiddenVerdict(
+                    line, unlocked = false, source = CareerSource.GAME_LIST,
+                    detail = "职业列表里没有「$want」，按未解锁算",
+                )
+                else -> out[line] = HiddenVerdict(
+                    line, unlocked = hit.unlocked, source = CareerSource.GAME_LIST,
+                    detail = "statusCode=${hit.statusCode} name=${hit.name}",
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * 用**游戏职业树的"当前/门槛"**判定（`0x9b62` 文案里的 `力量当前/门槛`）。
+     *
+     * 注意：这里判的是"属性达标"，而游戏还要"上课抽奖"才真正解锁。
+     * 所以 `unlocked=true` 只代表**够条件了**，不代表已经抽中——调用方应把它当作
+     * "可以继续练/可以开始抽奖"，真正的解锁仍以 [fromGameList] 为准。
+     *
+     * @param requirements 各路线对应的门槛（服务器给的数字）；缺的路线不做判定
+     * @param attrs 当前三属性
+     */
+    fun fromRequirements(
+        attrs: io.github.juwanhwang.autoqqpet.pet.Attributes,
+        requirements: Map<HiddenLine, Long>,
+    ): Map<HiddenLine, HiddenVerdict> {
+        val out = LinkedHashMap<HiddenLine, HiddenVerdict>()
+        for (line in HiddenLine.all()) {
+            val need = requirements[line] ?: continue
+            val cur = attrs.of(line.attr)
+            val gap = (need - cur).coerceAtLeast(0L)
+            out[line] = HiddenVerdict(
+                line, unlocked = gap == 0L, source = CareerSource.GAME_REQUIREMENT, gap = gap,
+                detail = "${attrName(line.attr)} $cur/$need（服务器门槛）",
+            )
+        }
+        return out
+    }
+
+    /** 公式兜底判定（游戏数据读不到时）。 */
+    fun fromFormula(
+        attrs: io.github.juwanhwang.autoqqpet.pet.Attributes,
+        ratio: Double = HiddenCareer.DEFAULT_RATIO,
+    ): Map<HiddenLine, HiddenVerdict> = HiddenLine.all().associateWith { line ->
+        HiddenVerdict(
+            line,
+            unlocked = HiddenCareer.formulaReliable(attrs) && HiddenCareer.unlocked(attrs, line.attr, ratio),
+            source = CareerSource.FORMULA,
+            gap = HiddenCareer.gap(attrs, line.attr, ratio),
+            detail = "${attrName(line.attr)} ${attrs.of(line.attr)}，还差 ${HiddenCareer.gap(attrs, line.attr, ratio)}（公式估算，阈值 $ratio）",
+        )
+    }
+
+    /**
+     * 合并多个来源：**权威优先**。GAME_LIST > GAME_REQUIREMENT > FORMULA。
+     * 同一路线取最高优先级的判定。
+     */
+    fun merge(vararg sources: Map<HiddenLine, HiddenVerdict>?): Map<HiddenLine, HiddenVerdict> {
+        val rank = mapOf(CareerSource.GAME_LIST to 3, CareerSource.GAME_REQUIREMENT to 2, CareerSource.FORMULA to 1)
+        val out = LinkedHashMap<HiddenLine, HiddenVerdict>()
+        for (m in sources) {
+            if (m == null) continue
+            for ((line, v) in m) {
+                val cur = out[line]
+                if (cur == null || (rank[v.source] ?: 0) > (rank[cur.source] ?: 0)) out[line] = v
+            }
+        }
+        return out
+    }
+
+    fun defaultNames(): Map<HiddenLine, String> = HiddenLine.all().associateWith { it.careerName }
+
+    private fun attrName(a: Attr): String = when (a) {
+        Attr.STRENGTH -> "力量"; Attr.INTEL -> "智力"; Attr.CHARM -> "魅力"; else -> "属性"
+    }
+}

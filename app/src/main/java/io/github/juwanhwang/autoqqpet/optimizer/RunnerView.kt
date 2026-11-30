@@ -50,6 +50,8 @@ class RunnerView {
     @Volatile var hiddenLine: io.github.juwanhwang.autoqqpet.optimizer.HiddenLine? = null
     /** 已解锁的路线集合（快照给界面显示"哪几个打勾了"）。 */
     @Volatile var hiddenDone: Set<io.github.juwanhwang.autoqqpet.optimizer.HiddenLine> = emptySet()
+    /** 各条路线的判定结果与依据来源（进诊断，用户能看出是游戏说的还是公式估的）。 */
+    @Volatile var hiddenVerdicts: Map<io.github.juwanhwang.autoqqpet.optimizer.HiddenLine, io.github.juwanhwang.autoqqpet.optimizer.HiddenVerdict> = emptyMap()
     /** 0x9abe 今日经验。 */
     @Volatile var exp: DailyExp? = null
     @Volatile var expAt: Long = 0

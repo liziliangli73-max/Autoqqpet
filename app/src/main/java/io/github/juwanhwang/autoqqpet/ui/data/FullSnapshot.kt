@@ -78,6 +78,8 @@ data class FullSnapshot(
         val hiddenLine: String? = null,
         /** 已解锁的路线（STRENGTH/INTEL/CHARM）。 */
         val hiddenDone: List<String> = emptyList(),
+        /** 当前在练那条路的判定依据：GAME_LIST / GAME_REQUIREMENT / FORMULA；空=没有。 */
+        val hiddenSource: String? = null,
     )
 
     @Immutable
@@ -191,6 +193,7 @@ data class FullSnapshot(
             hiddenDone = o.optJSONArray("hidden_done")?.let { arr ->
                 (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
             } ?: emptyList(),
+            hiddenSource = o.str("hidden_source"),
         )
 
         private fun pet(o: JSONObject) = PetValues(
