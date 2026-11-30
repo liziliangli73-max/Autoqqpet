@@ -231,4 +231,14 @@ eval "set -- $(
         tr '\n' ' '
     )" '"$@"'
 
-exec "$JAVACMD" "$@"
+# --- DSH: 构建结束自动清理残留 JVM ---
+# 不阻塞正常构建；构建失败/中断也会清。gradle-reap 只在构建已结束时动手。
+_gradle_run() {
+    "$@"
+    _gradle_rc=$?
+    if command -v gradle-reap >/dev/null 2>&1; then
+        gradle-reap >/dev/null 2>&1
+    fi
+    return $_gradle_rc
+}
+_gradle_run "$JAVACMD" "$@"

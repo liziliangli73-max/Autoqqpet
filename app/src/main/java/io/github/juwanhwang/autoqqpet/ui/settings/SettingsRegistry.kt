@@ -278,6 +278,24 @@ object SettingsRegistry {
             action = Backend.SETOPT, unlimitedValue = 0,
         ),
         Toggle(
+            K.HIDDEN_DONE_STRENGTH.key, Group.FREEBIES, "已解锁武术家", Glyphs.Check,
+            on = "你已确认武术家（力量路线）解锁。模块不会再练力量，直接换下一条。",
+            off = "待解锁（让模块继续练力量，直到它判解锁）。",
+            action = Backend.SETOPT, default = bd(K.HIDDEN_DONE_STRENGTH),
+        ),
+        Toggle(
+            K.HIDDEN_DONE_INTEL.key, Group.FREEBIES, "已解锁造梦师", Glyphs.Check,
+            on = "你已确认造梦师（智力路线）解锁。模块不会再练智力。",
+            off = "待解锁（让模块继续练智力）。",
+            action = Backend.SETOPT, default = bd(K.HIDDEN_DONE_INTEL),
+        ),
+        Toggle(
+            K.HIDDEN_DONE_CHARM.key, Group.FREEBIES, "已解锁大明星", Glyphs.Check,
+            on = "你已确认大明星（魅力路线）解锁。模块不会再练魅力。",
+            off = "待解锁（让模块继续练魅力）。",
+            action = Backend.SETOPT, default = bd(K.HIDDEN_DONE_CHARM),
+        ),
+        Toggle(
             K.RESTART_QQ_ON.key, Group.KEEPALIVE, "连续唤不醒就重启 QQ", Glyphs.Bolt,
             on = "看门狗连续多次静默唤醒 QQ 仍没有心跳时，结束 QQ 后台进程并通知你重开。会中断当前任务。",
             off = "只静默唤醒并发通知，绝不重启 QQ。",

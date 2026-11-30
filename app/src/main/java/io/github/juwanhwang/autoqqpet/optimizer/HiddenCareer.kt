@@ -135,15 +135,23 @@ fun HiddenCareer.pickTarget(attrs: Attributes, ratio: Double = DEFAULT_RATIO): A
  * 或者副属性上涨让它的倍率掉回 2.4 以下——那时若只看当前倍率，会误判成"没解锁"、
  * 又回去练它，来回震荡。记下来就不会。
  */
-enum class HiddenLine(val attr: Attr, val careerName: String) {
-    STRENGTH(Attr.STRENGTH, "武术家"),
-    INTEL(Attr.INTEL, "造梦师"),
-    CHARM(Attr.CHARM, "大明星");
+enum class HiddenLine(val attr: Attr, val careerName: String, val attrName: String) {
+    STRENGTH(Attr.STRENGTH, "武术家", "力量"),
+    INTEL(Attr.INTEL, "造梦师", "智力"),
+    CHARM(Attr.CHARM, "大明星", "魅力");
 
     companion object {
         fun of(a: Attr): HiddenLine? = entries.firstOrNull { it.attr == a }
         /** 全部路线，顺序固定（力量→智力→魅力），保证同输入同结果。 */
         fun all(): List<HiddenLine> = entries.toList()
+
+        /**
+         * 按用户可读名找路线：属性名（力量/智力/魅力）或职业名（武术家/造梦师/大明星）都认。
+         * 为什么要两套：设置里的开关标题写的是职业名，但存的值一直是属性名——
+         * 只认一种就会像 2026-12-01 那样匹配不上、手动指定静默失效（单测抓到的真 bug）。
+         */
+        fun byName(n: String): HiddenLine? =
+            entries.firstOrNull { it.attrName == n } ?: entries.firstOrNull { it.careerName == n }
     }
 }
 

@@ -88,3 +88,45 @@ class HiddenProgressTest {
         assertTrue("没开始的只写名字：$txt", txt.contains("大明星"))
     }
 }
+
+/** 手动指定已解锁（2026-12-01，用户指出：自动检测读不到真实解锁状态）。 */
+class HiddenManualOverrideTest {
+
+    private fun parse(raw: String) = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        .mapNotNull { HiddenLine.byName(it) }.toSet()
+
+    @Test fun parseChineseNames() {
+        assertEquals(setOf(HiddenLine.STRENGTH), parse("力量"))
+        assertEquals(setOf(HiddenLine.INTEL, HiddenLine.CHARM), parse("智力,魅力"))
+        assertEquals(emptySet<HiddenLine>(), parse(""))
+        assertEquals(emptySet<HiddenLine>(), parse(", ,"))
+    }
+
+    @Test fun unknownNameIgnored() {
+        // 打错或写法不同（比如写成"武功家"）不该炸，只是忽略
+        assertEquals(setOf(HiddenLine.STRENGTH), parse("力量,武功家"))
+    }
+
+    @Test fun acceptsCareerNameToo() {
+        // 职业名与属性名都认：设置标题写的是"已解锁武术家"，但值可能是"力量"
+        assertEquals(setOf(HiddenLine.STRENGTH), parse("武术家"))
+        assertEquals(setOf(HiddenLine.INTEL, HiddenLine.CHARM), parse("造梦师,大明星"))
+        assertEquals(setOf(HiddenLine.STRENGTH), parse("力量"))
+        assertEquals(HiddenLine.STRENGTH, HiddenLine.byName("力量"))
+        assertEquals(HiddenLine.STRENGTH, HiddenLine.byName("武术家"))
+    }
+
+    @Test fun manualBeatsAutomaticForPicking() {
+        // 手动说力量已解锁 → 下一条必须从剩下的两条里选
+        val attrs = Attributes(600, 100, 100)
+        val done = setOf(HiddenLine.STRENGTH)
+        val next = HiddenProgress.nextLine(attrs, done)
+        assertTrue("不能回头练已解锁的力量", next != HiddenLine.STRENGTH)
+    }
+
+    @Test fun allManualMeansMoneyGoal() {
+        // 三条都手动勾上 → 无路可练，调用方应转去赚钱
+        val attrs = Attributes(100, 100, 100)
+        assertNull(HiddenProgress.nextLine(attrs, HiddenLine.all().toSet()))
+    }
+}

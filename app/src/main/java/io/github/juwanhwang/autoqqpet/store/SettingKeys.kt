@@ -108,6 +108,10 @@ object SettingKeys {
         "看门狗连续多次静默唤醒 QQ 仍收不到心跳时，结束 QQ 后台进程并通知你重开。" +
             "默认关：重启会中断当前任务；只在「怎么唤都唤不回来」时才有用",
     )
+    /** 三个手动开关，勾选即代表对应隐藏职业已解锁；自动检测不一定读得到，这里优先。 */
+    val HIDDEN_DONE_STRENGTH = b("hidden_done_str", false, "已解锁武术家", "你手动确认武术家（力量路线）已解锁。勾上后模块不再练力量。自动检测读不到真实状态，这里以你的判断为准。")
+    val HIDDEN_DONE_INTEL = b("hidden_done_intel", false, "已解锁造梦师", "你手动确认造梦师（智力路线）已解锁。勾上后模块不再练智力。")
+    val HIDDEN_DONE_CHARM = b("hidden_done_charm", false, "已解锁大明星", "你手动确认大明星（魅力路线）已解锁。勾上后模块不再练魅力。")
     val ITEM_FAIL_GUARD_ON = b(
         "item_fail_guard_on", true, "加成道具连败暂停",
         "连续 3 次用加成道具失败（被服务器拒、超时、报错）就暂停使用 30 分钟，期间照常开工开课、只是不喝道具；" +
@@ -153,7 +157,7 @@ object SettingKeys {
         AUTO_ON, ATTR, ADV_MODE, AUTO_GOAL, STUDY_BRAKE, ADV_MAX, ADV_ONLY_NAME, ADV_WEATHER_RECALL_ON, WORK_CAREER, HIRE_ALERT_ON, RECALL_ON, RECALL_MODE, RECALL_EXTERNAL_ON, HIRE_ON, SCHEDULE_JSON,
         GOLD_RESERVE, ATTR_LOSS_BUDGET, STAMINA_FLOOR, CLEAN_FLOOR, FEED_FULL_ON, AUTO_BUY, BISCUIT_PRICE, SOAP_PRICE, HIRE_MAX, PK_ON, PK_BLACKLIST_ON_LOSS, PK_MAX,
         SETTLE_VIEW_ON, LEARN_REWARDS_ON, PROGRESS_ON, ENCOURAGE_TIMES, MAIL_CHECK_ON, CHECKIN_FOOD_ON, COINBAG_ON, COINBAG_MAX, COINBAG_EVERY_MIN, SVIP_GIFT_ON, DIARY_LIKE_ON, DAILY_ITEM_ON, AD_GIFT_ON, AD_COIN_ON, AD_BACKGROUND_CLAIM_ON, AD_SWEEP_MAX,
-        WORK_ITEM_ON, STUDY_ITEM_ON, ITEM_FAIL_GUARD_ON, STUDY_MAX, WORK_MAX, GAP_JITTER_PCT, RESTART_QQ_ON,
+        WORK_ITEM_ON, STUDY_ITEM_ON, ITEM_FAIL_GUARD_ON, HIDDEN_DONE_STRENGTH, HIDDEN_DONE_INTEL, HIDDEN_DONE_CHARM, STUDY_MAX, WORK_MAX, GAP_JITTER_PCT, RESTART_QQ_ON,
         FRIEND_CARE_ON, FRIEND_CARE_MAX, FRIEND_CARE_FLOOR, FRIEND_ONECLICK_ON, FRIEND_ONECLICK_MAX, DAILY_REPORT_ON,
         MAIL_CLAIM_ON, SETTLE_CLAIM_ON, ATTR_READ_ON, EXP_READ_ON, PK_MARGIN, SPARK_ON, SPARK_MAX, SPARK_PER_ROUND, SPARK_REMIND_ON,
         SPARK_TONIGHT_ON, SPARK_TONIGHT_AT, SPARK_RETURN_ON, PAT_ON, PAT_SPARK_ONLY, HIRED_POLL_ON, FEED_PUSH_ON,

@@ -710,8 +710,17 @@ class AutoRunner(
      * 解锁后副属性继续涨会让那条路的倍率掉回 2.4 以下，只看当前倍率会误判成"没解锁"、
      * 又回去练它，在两条路之间来回震荡。属性只涨不跌，但"解锁过"必须记。
      */
+    /** 把用户手动指定的隐藏职业（中文属性名）转成路线。 */
+    private fun hiddenManualLines(): Set<HiddenLine> {
+        val raw = config.hiddenDoneManual.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (raw.isEmpty()) return emptySet()
+        return raw.mapNotNull { HiddenLine.byName(it) }.toSet()
+    }
+
     private fun hiddenTargetFor(attrs: io.github.juwanhwang.autoqqpet.pet.Attributes): Attr? {
-        var done = daily.hiddenDone()
+        // 用户手动指定优先：他知道自己的解锁状态，自动检测不一定读得到（2026-12-01 用户指出）。
+        // **不写进持久化**——只是本次合并，改设置立即生效，不会留下改之前的旧记号。
+        var done = daily.hiddenDone() + hiddenManualLines()
 
         // —— 权威检测：游戏职业列表的 statusCode（0x9b60）——
         // 这是唯一能**确定**"已解锁"的来源：服务器直接告诉你这个职业开没开。

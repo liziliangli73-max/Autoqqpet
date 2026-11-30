@@ -21,6 +21,19 @@ object RunnerDiagnostics {
             val s = snapshot
             appendLine("【读数】金币=${s.gold} 体力=${s.stamina} 清洁=${s.clean} 饼干=${s.biscuits} 香皂=${s.soap}")
             appendLine("        目录：课程 ${s.courses.size} / 岗位 ${s.jobs.size} / 冒险 ${s.adventures.size}（可做 ${s.adventures.count { it.canDo }}）被削档=${s.penalizedSubs.size}")
+            // 职业列表原文（2026-12-01）：隐藏职业的解锁检测全靠这份数据的 statusCode/名字，
+            // 而它实际返回什么从没被验证过。这里原样列出来，用户报障时一眼能看到。
+            runCatching {
+                val careers = CatalogReader.lastCareersFull()
+                if (careers.isEmpty()) appendLine("        职业列表：未读到（隐藏职业检测将退回公式估算）")
+                else {
+                    appendLine("        职业列表 ${careers.size} 个（含未解锁）：")
+                    careers.forEach { c ->
+                        appendLine("          「${c.name}」type=${c.careerType} status=${c.statusCode} " +
+                            "解锁=${c.unlocked}${if (c.message.isNotEmpty()) " 文案=${c.message.take(20)}" else ""}")
+                    }
+                }
+            }
             runCatching {
                 if (scheduleActive) {
                     val r = SchedulePlanner(planner).decide(schedule, daily.scheduleCursor(), { st -> daily.stepProgress(st.id) }, s)
