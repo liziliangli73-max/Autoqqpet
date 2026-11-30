@@ -125,6 +125,9 @@ object StatusSnapshot {
                     .put("disk_vs_memory", JSONArray(c.diskVsMemory)).put("runner_vs_disk", JSONArray(c.runnerVsDisk))
             } ?: JSONObject.NULL)
             .put("entry", rt.service?.entryName.orEmpty())
+            // 广告组件是从哪儿找到的（known:已知类名 / scan:按形状扫到 / 不可用+原因）。
+            // 旧版这里什么都没有，用户报「广告组件不可用」时只能看到一句「QQ 版本可能已变」，没法定位。
+            .put("ad_component", rt.service?.rewardAd?.componentInfo.orEmpty())
             .put("pet_ready", rt.service?.petId?.isNotEmpty() == true))
         o.put("alerts", JSONArray().apply {
             rt.alerts.all().forEach { a -> put(JSONObject().put("id", a.id).put("level", a.level.name.lowercase()).put("text", a.text).put("at", a.at)

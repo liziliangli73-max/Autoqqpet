@@ -61,42 +61,52 @@ class RewardAdApi(@Suppress("unused") private val loader: ClassLoader) {
 
     private class AdError(message: String) : Exception(message)
 
-    /** 反射元数据；宿主版本不匹配时这里会失败，由 [meta] 吞掉并让功能静默降级。 */
+    /**
+     * 反射元数据。**不再写死混淆类名**（issue #35）：先用已知类名（当前版本照旧命中），
+     * 命中不了再按方法形状在宿主 dex 里找一遍，见 [AdComponentShape]。
+     */
     private class Meta(loader: ClassLoader) {
-        val helperClass: Class<*> = loader.loadClass("au2.i")
+        private val spec: AdComponentShape.Spec = AdComponentShape.discover(loader)
+
+        val helperClass: Class<*> get() = spec.helper
         val helper: Any = helperClass.getField("a").get(null)
+            .takeIf { it != null } ?: helperClass.getField("INSTANCE").get(null)
 
-        val loadParams: Class<*> = loader.loadClass("cu2.b")
-        val reportParams: Class<*> = loader.loadClass("cu2.a")
-        val callbackClass: Class<*> = loader.loadClass("kt2.a")
-        val showCallbackClass: Class<*> = loader.loadClass("bu2.a")
-        val rspClass: Class<*> = loader.loadClass("com.tencent.mobileqq.vas.adv.common.pb.vac_adv_get\$VacAdvRsp")
-        val reportInfoClass: Class<*> = loader.loadClass("com.tencent.mobileqq.vas.adv.common.pb.adv_report\$RewardReportInfo")
-        val adInfoClass: Class<*> = loader.loadClass("tencent.gdt.qq_ad_get\$QQAdGetRsp\$AdInfo")
+        val loadParams: Class<*> get() = spec.loadParams
+        val reportParams: Class<*> get() = spec.reportParams
+        val callbackClass: Class<*> get() = spec.callback
+        val showCallbackClass: Class<*> get() = spec.showCallback
+        val rspClass: Class<*> get() = spec.rspClass
+        val reportInfoClass: Class<*> get() = spec.reportInfoClass
+        val adInfoClass: Class<*> get() = spec.adInfoClass
 
-        val loadCtor: Constructor<*> = loadParams.getConstructor(
-            Int::class.javaPrimitiveType, String::class.java, Int::class.javaPrimitiveType, String::class.java,
-        )
-        val reportCtor: Constructor<*> = reportParams.getConstructor(
-            Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Int::class.javaPrimitiveType,
-            String::class.java, Int::class.javaPrimitiveType, rspClass, reportInfoClass,
-        )
+        val loadCtor: Constructor<*> get() = spec.loadCtor
+        val reportCtor: Constructor<*> get() = spec.reportCtor
 
-        val load: Method = helperClass.getMethod("h", loadParams, callbackClass)
-        val show: Method = helperClass.getMethod(
-            "i", Activity::class.java, adInfoClass, WeakReference::class.java, String::class.java, String::class.java,
-        )
-        val report: Method = helperClass.getMethod("g", reportParams, callbackClass)
-        val getRsp: Method = helperClass.getMethod("d", Long::class.javaPrimitiveType)
-        val nextSeq: Method = helperClass.getMethod("b")
-        val store: Method = helperClass.getMethod("j", Long::class.javaPrimitiveType, rspClass)
+        val load: Method get() = spec.load
+        val show: Method get() = spec.show
+        val report: Method get() = spec.report
+        val getRsp: Method get() = spec.getRsp
+        val nextSeq: Method get() = spec.nextSeq
+        val store: Method get() = spec.store
+
+        /** 组件是从哪儿找到的（`known:au2.i` / `scan:xx.y`），进日志与诊断。 */
+        val source: String get() = spec.source
     }
 
     private val meta: Meta? by lazy {
         runCatching { Meta(loader) }
-            .onFailure { PLog.w(TAG, "广告组件不可用（QQ 版本可能已变）：${it.javaClass.simpleName}: ${it.message}") }
+            .onFailure { PLog.w(TAG, "广告组件不可用：${it.javaClass.simpleName}: ${it.message}") }
             .getOrNull()
     }
+
+    /** 广告组件是否可用（诊断与设置页用它如实说明，不再一律回「QQ 版本可能已变」）。 */
+    val available: Boolean get() = meta != null
+
+    /** 组件来源（`known:` / `scan:`）或不可用原因，供诊断快照。 */
+    val componentInfo: String
+        get() = runCatching { Meta(loader).source }
+            .getOrElse { "不可用：${it.message?.take(120)}" }
 
     /**
      * 领取一次广告奖励。成功 = 服务器 remoteCode=0。任何失败都收成 [AdResult]，不抛给自动流程。
@@ -110,7 +120,7 @@ class RewardAdApi(@Suppress("unused") private val loader: ClassLoader) {
         timeoutMs: Long = 180_000L,
         background: Boolean = false,
     ): AdResult {
-        val m = meta ?: return AdResult(false, -1, "广告组件不可用（QQ 版本可能已变）")
+        val m = meta ?: return AdResult(false, -1, "广告组件不可用（没在宿主里找到激励视频组件）")
         var last = ""
         var backgroundLeft = background
         for (attempt in 0 until 2) {

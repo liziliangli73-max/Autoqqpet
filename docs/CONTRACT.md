@@ -1,4 +1,4 @@
-# 前后端数据契约（v2.0.2，契约版本 `contract_v = 1`）
+# 前后端数据契约（v2.2.2，契约版本 `contract_v = 1`）
 
 前端 = 模块 App 进程（`com.juwanh.autoqqpet`，`ui/*`）；后端 = 注入 QQ 进程的循环（`hook/` `pet/` `optimizer/`）。
 两进程**不共享数据目录**，只靠三条广播通道 + 一份模块自有主存。代码里的单一真源：
@@ -165,7 +165,7 @@ schema 4：每日上限统一 -1=不限，旧值 0（=一次都不做）→ 关�
 | `heartbeat` | bool | true=纯心跳帧 |
 | `alert` | string? | 最新一条 ACTION 级提醒（→ 高优通知 1003）；null=撤通知 |
 | `snapshot` | string(JSON) | **v2 新增**：完整快照，见 §2.2 |
-| `contract_v` | int | 快照结构版本（当前 2） |
+| `contract_v` | int | 快照结构版本（当前 2；v2.2.2 只新增可选字段 `health.ad_component`，旧前端忽略即可，不升版本） |
 
 ### 2.2 `snapshot` JSON
 
@@ -218,7 +218,9 @@ schema 4：每日上限统一 -1=不限，旧值 0（=一次都不做）→ 关�
     "process": "com.tencent.mobileqq", "pid": 12345, // 发这帧的 QQ 进程（R10：应只有主进程）
     "cfg_check": { "ok": true, "at": 1760449000000, "text": "一致",          // 配置自检（R10），5 分钟一次；null=还没查过
                    "disk_vs_memory": [], "runner_vs_disk": [] },           // 不一致时：["recall_on: 磁盘=true 内存=false"] / ["召回=best_split → 召回=关"]
-    "entry": "com.tencent.mobileqq.qqpet.delegate.QQPetPbDelegate", "pet_ready": true
+    "entry": "com.tencent.mobileqq.qqpet.delegate.QQPetPbDelegate", "pet_ready": true,
+    // v2.2.2：广告组件来源。known:=按已知类名命中 / scan:=已知类名失效后按方法形状扫到 / 不可用：原因
+    "ad_component": "known:au2.i"
   },
   "alerts": [ { "id": "recall", "level": "action", "text": "…", "at": 1760449000000,
                 "incident": "6400_ab…",   // 事件键：划掉时回传（默认 "d<日号>"=当天；recall=storyId；spark_tonight=当天事件键）

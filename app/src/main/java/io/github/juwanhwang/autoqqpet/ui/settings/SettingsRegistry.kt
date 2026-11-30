@@ -595,6 +595,20 @@ object SettingsRegistry {
             off = "正常播放广告后再领取。",
             action = Backend.SETOPT, default = bd(K.AD_BACKGROUND_CLAIM_ON),
         ),
+        Action(
+            "ad_component", Group.FREEBIES, "广告组件", Glyphs.Info,
+            summary = { env -> adComponentText(env) },
+            run = { env ->
+                env.dialog(
+                    DialogSpec(
+                        title = "广告组件",
+                        message = adComponentDetail(env),
+                        confirm = "知道了",
+                        dismiss = null,
+                    ),
+                )
+            },
+        ),
         Link(
             "ad_sweep", Group.FREEBIES, "历史广告补领", Glyphs.Coin, Route.AD_SWEEP,
             summary = { "查看进度" },
@@ -841,6 +855,33 @@ object SettingsRegistry {
                 action = Backend.SETOPT, unlimitedValue = 0,
             ),
         )
+    }
+
+    /**
+     * 广告组件状态（issue #35）：旧版这里什么都没有，用户只看到「广告组件不可用」一句。
+     * 现在如实报「从哪儿找到的」或「没找到的原因」，报障时一眼能定位是 QQ 改版还是别的问题。
+     */
+    private fun adComponentText(env: SettingsEnv): String {
+        val info = adComponentInfo(env) ?: return "等 QQ 报告状态，托管跑起来后显示"
+        return if (info.startsWith("不可用")) "不可用 · 点开看原因" else "可用 · 点开看来源"
+    }
+
+    private fun adComponentDetail(env: SettingsEnv): String {
+        val info = adComponentInfo(env) ?: return "还没收到 QQ 侧的快照。\n\n先打开托管跑一轮，再回来看这里。"
+        return if (info.startsWith("不可用")) {
+            "没在 QQ 里找到激励视频组件。\n\n$info\n\n" +
+                "这通常是手机 QQ 改版后混淆类名与调用形状都变了。把这段原文贴到 issue 里即可。"
+        } else {
+            "已找到激励视频组件：\n$info\n\n" +
+                "known: = 按已知类名命中（最快）；scan: = 已知类名失效后按方法形状扫到（QQ 改版后的兜底）。"
+        }
+    }
+
+    private fun adComponentInfo(env: SettingsEnv): String? {
+        val snap = io.github.juwanhwang.autoqqpet.ui.data.FullSnapshot.parse(
+            env.backend.prefs.getString(io.github.juwanhwang.autoqqpet.ModulePrefs.KEY_STATUS_SNAPSHOT, null),
+        )
+        return snap?.health?.adComponent?.takeIf { it.isNotBlank() }
     }
 
     private fun exactAlarmText(env: SettingsEnv): String {

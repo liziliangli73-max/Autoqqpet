@@ -3,6 +3,7 @@ package io.github.juwanhwang.autoqqpet.store
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import io.github.juwanhwang.autoqqpet.BuildConfig
 import io.github.juwanhwang.autoqqpet.log.PLog
 import org.json.JSONObject
 
@@ -32,7 +33,12 @@ object Store {
      * 反方向（发送方是 QQ 进程）挂不了：QQ 用腾讯的签名，永远拿不到这个权限——那几条通道
      * 的决定与理由见清单注释与 docs/CONTRACT.md §3.4。
      */
-    const val PERMISSION_BROADCAST = "com.juwanh.autoqqpet.permission.BROADCAST"
+    /**
+     * 从 applicationId 现算（不再写死）：fork 后按 README 改 `applicationId` 就能直接换掉
+     * 包名与权限名，不必再逐处搜 `com.juwanh.autoqqpet`（2026-11-30）。清单里对应位置用
+     * `${applicationId}` 占位符，保证两侧永远是同一个值。
+     */
+    val PERMISSION_BROADCAST: String get() = BuildConfig.APPLICATION_ID + ".permission.BROADCAST"
     const val EXTRACT_SETTINGS = "settings_json"
     const val EXTRACT_DAILY = "daily_json"
     /** 好友名单与最近一次 PK 对手也进主存：它们存在 QQ 目录，界面直接读不到（“拉黑刚才那个”需要知道是谁）。 */
@@ -48,8 +54,8 @@ object Store {
     /** QQ 进程刚起来、本地配置是空的时候用：向模块 App 要一次备份。 */
     const val EXTRA_ASK = "ask"
 
-    /** 模块 App 自己的包名（= applicationId，与 namespace 不同）。 */
-    const val MODULE_PKG = "com.juwanh.autoqqpet"
+    /** 模块 App 自己的包名（= applicationId，与 namespace 不同）。fork 改 applicationId 即生效。 */
+    val MODULE_PKG: String get() = BuildConfig.APPLICATION_ID
 
     /**
      * 需要同步进主存的设置键（与 QQ 进程读的 `autoqqpet_settings` 键同名同型）。
