@@ -63,12 +63,17 @@ object RunnerDiagnostics {
                 appendLine("【职业门槛】未读到（0x9b62 还没采过；属性读取开关打开后每小时一次）")
             } else {
                 val careers = reqs.filter { !it.isTotal }
-                appendLine("【职业门槛】共 ${reqs.size} 条（其中职业 ${careers.size} 条）：")
-                careers.take(40).forEach { r ->
-                    appendLine("  ${r.attr} ${r.current}/${r.need} 还差 ${r.gap}" +
-                        (if (r.context.isNotBlank()) "  ← ${r.context}" else ""))
+                // 重要：这些数字**不是隐藏职业的解锁门槛**。
+                // 2026-12-01 真机数据：need 全是 3/5/7/11/24/113/225/412 这类小数字，
+                // 而 current（三属性总量）是 1484/613/301 —— 早就远超，所以它们不可能是门槛；
+                // docs/pet-commands.md 自己也写着「逐职业“当前/要求”仅供参考」「门槛不当决策输入」。
+                // 这里只原样列出（可能对辨认职业有用），不要拿来算解锁。
+                appendLine("【职业树原文】共 ${reqs.size} 条（职业 ${careers.size} 条）；⚠️ 这些数字不是解锁门槛，仅供参考：")
+                careers.take(30).forEach { r ->
+                    val ctx = r.context.filter { it.isLetterOrDigit() || it in "（）()" }.takeLast(24)
+                    appendLine("  ${r.attr} ${r.current}/${r.need}${if (ctx.isNotBlank()) "  ← $ctx" else ""}")
                 }
-                if (careers.size > 40) appendLine("  …另有 ${careers.size - 40} 条")
+                if (careers.size > 30) appendLine("  …另有 ${careers.size - 30} 条")
             }
         }
         appendLine("【学园阶段】${stage ?: "?"}")

@@ -796,8 +796,13 @@ class AutoRunner(
                 val g = HiddenCareer.gap(attrs, target)
                 val doneTxt = view.hiddenDone.takeIf { it.isNotEmpty() }
                     ?.joinToString("、") { it.careerName }?.let { "（已解锁：$it）" } ?: ""
+                // 把缺口换算成"约几节课"（20 分钟 +18 属性）：数字一大就说明这条路已经不现实，
+                // 因为副属性涨上去之后倍率公式会把门槛推得越来越高（2026-12-01 真机：
+                // 力量 1484 已解锁，转练智力要 3671 点 ≈ 200 节课）。
+                val lessons = if (g > 0) Math.ceil(g / 18.0).toLong() else 0L
+                val costTxt = if (lessons > 0) "，约 $lessons 节课" + (if (lessons > 60) "（成本已很高）" else "") else ""
                 log("🎯 隐藏职业优先：练「${attrCn(target)}」→ ${line.careerName}$doneTxt，" +
-                    "还差 $g 点（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}）")
+                    "还差 $g 点$costTxt（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}）")
             }
         }
         return solverDecisionFor(snap, config.autoGoal, null)
