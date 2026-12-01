@@ -94,8 +94,6 @@ class AutoRunner(
         private const val DEFAULT_PK_GOLD = 40.0
         /** 确认"没道具"后多久再查一次（道具可能通过签到/每日福利中途获得）。 */
         private const val NO_STOCK_COOLDOWN_MS = 30 * 60_000L
-        /** 服务器说"当前状态不能喝"后多久再试（状态不会很快变，给长一点）。 */
-        private const val NO_USE_COOLDOWN_MS = 2 * 60 * 60_000L
         private const val ITEM_FAIL_COOLDOWN_MS = 30 * 60 * 1000L
         /** 照顾单轮最多连续补几次（一颗饼干/一块香皂只 +10，与 CareManager.careUntil 的 MAX_ACTIONS 同口径）。 */
         private const val CARE_MAX_ACTIONS = 30
@@ -1535,14 +1533,13 @@ class AutoRunner(
                     // 重试同一种道具没用，但也**不该计入连败**——之前 135108 被当失败，
                     // 3 次就平白暂停 30 分钟（2026-12-01 真机）。
                     135105, 135108 -> {
-                        // 135108 是"状态不允许"（比如打工时），状态不会很快变，冷却给长一点 2 小时，
-                        // 免得每 30 分钟就去撞一次同一个墙。
-                        val cooldown = if (r.code == 135108) NO_USE_COOLDOWN_MS else NO_STOCK_COOLDOWN_MS
-                        daily.setNoStockUntilMs(failKey, System.currentTimeMillis() + cooldown)
+                        // 两个码都是"背包里没有可用的这种道具"（2026-12-01 用户确认）：
+                        // 135105 学习道具、135108 打工道具（服务器文案写成了"当前课程喝不了"，有误导）。
+                        // 不是服务器故障 → 不计连败；冷却 30 分钟（道具可能通过签到/每日福利中途获得）。
+                        daily.setNoStockUntilMs(failKey, System.currentTimeMillis() + NO_STOCK_COOLDOWN_MS)
                         daily.setItemFailCount("$failKey-consecutive", 0)
-                        val why = if (r.code == 135105) "背包里没有" else "当前状态不能喝"
-                        log("🍹 ${if (kind == Kind.STUDY) "学习" else "打工"}加成道具$why（服务器 ${r.code}），" +
-                            "${cooldown / 60_000} 分钟内不再尝试")
+                        log("🍹 背包里没有可用的${if (kind == Kind.STUDY) "学习" else "打工"}加成道具" +
+                            "（服务器 ${r.code}），${NO_STOCK_COOLDOWN_MS / 60_000} 分钟内不再尝试")
                     }
                     else -> {
                         noteItemUseResult(kind, failKey, ok = false, detail = r.describe())
