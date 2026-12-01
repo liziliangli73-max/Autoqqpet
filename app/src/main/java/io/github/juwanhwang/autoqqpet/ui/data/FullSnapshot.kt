@@ -26,6 +26,14 @@ data class FullSnapshot(
     val config: SnapConfig? = null,
     /** 多日趋势：最近若干天各日的次数与金币变化（2026-12-01）。 */
     val reportHistory: List<HistoryPoint> = emptyList(),
+    /**
+     * 隐藏职业状态（2026-12-01 顶层版）：config 段依赖 runner 存在，重建空窗期会整段缺失，
+     * 所以顶层也带一份，界面优先读这里、回落 config。
+     */
+    val hiddenTargetTop: String? = null,
+    val hiddenLineTop: String? = null,
+    val hiddenDoneTop: List<String> = emptyList(),
+    val saveGoldOnTop: Boolean = false,
 ) {
     @Immutable
     data class PetValues(
@@ -189,6 +197,12 @@ data class FullSnapshot(
                 activityText = act?.str("text"),
                 decision = act?.str("decision"),
                 config = o.optJSONObject("config")?.let(::config),
+                hiddenTargetTop = o.str("hidden_target"),
+                hiddenLineTop = o.str("hidden_line"),
+                hiddenDoneTop = o.optJSONArray("hidden_done")?.let { arr ->
+                    (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+                } ?: emptyList(),
+                saveGoldOnTop = o.optBoolean("save_gold_on", false),
                 reportHistory = o.optJSONArray("report_history")?.let { arr ->
                     (0 until arr.length()).mapNotNull { i ->
                         arr.optJSONObject(i)?.let { p ->

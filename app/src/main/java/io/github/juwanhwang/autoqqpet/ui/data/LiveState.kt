@@ -192,11 +192,14 @@ class LiveState(context: Context) {
             autoGoal = backend.autoGoal,
             // 隐藏职业优先实际挑中的属性：由 QQ 进程算好放进快照（config.hidden_target），
             // UI 进程只负责显示，不自己算——它没有"读不到属性就回退"这条规则。
-            hiddenTarget = full?.config?.hiddenTarget.orEmpty(),
+            // 优先读顶层（runner 重建期间也在），回落 config 段（旧版快照只有那里）
+            hiddenTarget = full?.hiddenTargetTop?.takeIf { it.isNotBlank() }
+                ?: full?.config?.hiddenTarget.orEmpty(),
             hiddenLine = full?.config?.hiddenLine.orEmpty(),
-            hiddenDone = full?.config?.hiddenDone.orEmpty(),
+            hiddenDone = full?.hiddenDoneTop?.takeIf { it.isNotEmpty() }
+                ?: full?.config?.hiddenDone.orEmpty(),
             hiddenSource = full?.config?.hiddenSource.orEmpty(),
-            saveGoldOn = full?.config?.saveGoldOn == true,
+            saveGoldOn = full?.saveGoldOnTop == true || full?.config?.saveGoldOn == true,
             status = status,
             lastHeartbeatAt = hbAt,
             nextWakeAt = StatusStore.nextWakeAt,

@@ -101,6 +101,15 @@ object StatusSnapshot {
             o.put("report_last", d.lastReport().takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject.NULL)
         }
 
+        // 隐藏职业进度（2026-12-01）：**顶层再写一份**，不只放在 config 段里。
+        // 原因：config 段依赖 rt.runner?.config，runner 重建的空窗期里 cfg == null，
+        // 整段不写 → 界面的进度条会突然消失（用户实测"看不见了"）。这些值本来就在 view 上，
+        // 跟 runner 在不在没关系。
+        o.put("hidden_target", v.hiddenTarget)
+        o.put("hidden_line", v.hiddenLine?.name ?: "")
+        o.put("hidden_done", JSONArray().apply { v.hiddenDone.forEach { put(it.name) } })
+        o.put("hidden_source", v.hiddenVerdicts[v.hiddenLine]?.source?.name ?: "")
+        o.put("save_gold_on", rt.runner?.config?.saveGoldOn ?: false)
         // 多日趋势（2026-12-01）：最近 14 天各日的次数与金币变化，界面画趋势用。
         val trend = JSONArray()
         if (d != null) {
