@@ -1,6 +1,7 @@
 package io.github.juwanhwang.autoqqpet
 
 import io.github.juwanhwang.autoqqpet.optimizer.StartClaim
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,5 +44,26 @@ class StartClaimTest {
         assertTrue(StartClaim.matches("work", "商场临时商演", t0, "work", "商场临时商演", t0 + 1_000L))
         assertTrue(StartClaim.matches("work", "", t0, "work", "粉丝会预录整备", t0 + 1_000L))          // 认领没名字不拦
         assertTrue(StartClaim.matches("work", "商场临时商演", t0, "work", "", t0 + 1_000L))            // 观测没名字不拦
+    }
+}
+
+/**
+ * 真机回归（2026-12-01）：18:35 开的工作，18:52（17 分钟后）被判成"不是 Autoqqpet 开的"。
+ * 旧的 10 分钟窗口正好卡在外面。这里钉住"17 分钟必须仍能领回"。
+ */
+class StartClaimWindowRegressionTest {
+
+    @Test fun seventeenMinutesStillClaimable() {
+        val t0 = 1_000_000L
+        val at17min = t0 + 17 * 60_000L
+        assertTrue(
+            "17 分钟前开的工必须还能认出是自家的（真机 18:35→18:52）",
+            StartClaim.matches("work", "公园写生摆摊", t0, "work", "公园写生摆摊", at17min),
+        )
+        assertFalse("但不能超过新窗口", StartClaim.matches("work", "", t0, "work", "", t0 + 31 * 60_000L))
+    }
+
+    @Test fun windowIsThirtyMinutes() {
+        assertEquals(30 * 60_000L, StartClaim.WINDOW_MS)
     }
 }

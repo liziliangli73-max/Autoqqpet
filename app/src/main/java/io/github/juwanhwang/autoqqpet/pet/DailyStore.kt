@@ -92,6 +92,8 @@ class DailyStore(context: Context) {
     }
 
     companion object {
+        /** 开工台账保留条数：一天几十次、跨天累积，60 条太小会把当天早先的挤出去。 */
+        private const val STARTED_CAP = 300
         /** 多日趋势：保留多少天的归档报告（2026-12-01）。 */
         private const val REPORT_HISTORY_MAX = 14
         private const val REPORT_ARCHIVE_MAX = 14
@@ -1048,17 +1050,26 @@ class DailyStore(context: Context) {
      * 为什么要记：真机 2026-10-11 发现被雇佣与自己开工在 STORY_STATUS 里长得一模一样
      * （都是 `6400_` 前缀 + `state=51`），唯一可靠的区分就是“这条是不是我们开的”，
      * 才能判断“当前在跑的任务是别人安排的”并提醒用户去召回。
-     * 故意不按天清零（跨天的长任务仍算我们开的），只保留最近 60 条。
+     * 故意不按天清零（跨天的长任务仍算我们开的），只保留最近 [STARTED_CAP] 条。
      */
     fun noteStarted(storyId: String) {
         if (storyId.isEmpty()) return
         val cur = prefs.getString("started_ids", "") ?: ""
         if (cur.split(',').contains(storyId)) return
-        val kept = (cur.split(',').filter { it.isNotEmpty() } + storyId).takeLast(60)
+        val kept = (cur.split(',').filter { it.isNotEmpty() } + storyId).takeLast(STARTED_CAP)
         prefs.edit().putString("started_ids", kept.joinToString(",")).apply()
     }
 
-    /** 这条 storyId 是否由本模块亲自开启（没记过则 false，包括 QQ 界面手动开的与被好友雇佣的）。 */
+    /**
+     * 这条 storyId 是否由本模块亲自开启（没记过则 false，包括 QQ 界面手动开的与被好友雇佣的）。
+     *
+     * **只认开工台账，绝不能把 pending 也算进来**（2026-10-31 图图实报）：被雇工第一眼没匹配上
+     * 通知时，busy() 会先给它登记一份 pending；一旦归属判断认 pending，这趟工就被永久吞成
+     * 自家工、召回守卫再也不确认，71% 自动召回整趟失效。见 RecallOwnershipTest。
+     *
+     * 台账容量 [STARTED_CAP]：原先是 60 条，一天开 38 次工、跨天累积很容易溢出去，
+     * 溢出的那趟就会被误判成"不是模块开的"（2026-12-01 真机 18:35 开、18:52 误判）。
+     */
     fun isMine(storyId: String): Boolean =
         storyId.isNotEmpty() && (prefs.getString("started_ids", "") ?: "").split(',').contains(storyId)
 
