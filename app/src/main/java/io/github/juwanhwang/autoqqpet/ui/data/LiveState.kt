@@ -199,7 +199,14 @@ class LiveState(context: Context) {
             hiddenDone = full?.hiddenDoneTop?.takeIf { it.isNotEmpty() }
                 ?: full?.config?.hiddenDone.orEmpty(),
             hiddenSource = full?.config?.hiddenSource.orEmpty(),
-            saveGoldOn = full?.saveGoldOnTop == true || full?.config?.saveGoldOn == true,
+            // 「先攒钱」开关由**界面**控制，以本地 prefs 为准：以前读快照，
+            // 而快照每 60 秒才来一帧 → 点了要等半分钟才变（2026-12-01 用户报"好卡"）。
+            // 本地没写过时再回落快照（比如旧数据 / 从别处改过）。
+            saveGoldOn = if (backend.prefs.contains("save_gold_on")) {
+                backend.prefs.getBoolean("save_gold_on", false)
+            } else {
+                full?.saveGoldOnTop == true || full?.config?.saveGoldOn == true
+            },
             status = status,
             lastHeartbeatAt = hbAt,
             nextWakeAt = StatusStore.nextWakeAt,
