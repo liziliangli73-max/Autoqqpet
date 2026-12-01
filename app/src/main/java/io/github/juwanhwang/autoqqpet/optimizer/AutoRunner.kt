@@ -1505,6 +1505,9 @@ class AutoRunner(
                     // 记一个短期冷却，之后不再每趟发这个注定被拒的请求；道具中途获得会自动恢复。
                     135105 -> {
                         daily.setNoStockUntilMs(failKey, System.currentTimeMillis() + NO_STOCK_COOLDOWN_MS)
+                        // 顺手清掉连败计数：之前把"没货"错当成失败攒下来的数（实测升级后残留 2），
+                        // 不清就会在下一次真失败时凑满 3 次、平白暂停 30 分钟。
+                        daily.setItemFailCount("$failKey-consecutive", 0)
                         log("🍹 背包里没有${if (kind == Kind.STUDY) "学习" else "打工"}加成道具（服务器 135105），" +
                             "${NO_STOCK_COOLDOWN_MS / 60_000} 分钟内不再尝试")
                     }
