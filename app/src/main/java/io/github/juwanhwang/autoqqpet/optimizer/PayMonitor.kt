@@ -19,6 +19,12 @@ object PayMonitor {
         val penalized: Set<Long>, val notes: List<String>, val allGone: Boolean,
         /** 展示用：比今日首读低的档数 / 是否全部可做档都比首读低。 */
         val droppedCount: Int = 0, val allDropped: Boolean = false,
+        /**
+         * 降效采样点（2026-12-02）：`(本次每小时收益×100, 今日峰值×100)`。
+         * 用来反推**真实的疲劳分档**——仓库里的 480/720 三档没有出处，而网上也查不到
+         * 当前版本的数值。攒够各时间段的点就能拟合出真曲线。
+         */
+        val points: List<Pair<Int, Int>> = emptyList(),
     )
 
     /**
@@ -33,7 +39,11 @@ object PayMonitor {
      * 10-10 joblist “数字是当日疲劳降效后的读数”）→ 决策直接按当前报酬排序就已经把疲劳算进去了，再“跟峰值比、命中就剔档”等于双重惩罚。
      * 所以：**不再剔档**（penalized 恒空、allGone 恒 false），降幅只作展示统计（notes：本次 vs 今日首读）。
      */
-    fun displayOnly(a: Assessment): Assessment = Assessment(emptySet(), a.notes, false, droppedCount = a.penalized.size, allDropped = a.allGone)
+    fun displayOnly(a: Assessment): Assessment = Assessment(
+        emptySet(), a.notes, false,
+        droppedCount = a.penalized.size, allDropped = a.allGone,
+        points = a.points,          // 采样点要跟着传下去，否则降效数据全丢
+    )
 
     /**
      * 整体疲劳判定（用户确认的规则）：疲劳 = 当天学习+打工累计满 8 小时。疲劳文案是**按档**给的（这一档做完会跨线），
@@ -53,6 +63,7 @@ object PayMonitor {
     fun assessRaw(courses: List<CourseInfo>, jobs: List<JobInfo>, settleDrops: Set<Long>, peak: (String, Int) -> Int): Assessment {
         val penalized = HashSet<Long>()
         val notes = ArrayList<String>()
+        val pts = ArrayList<Pair<Int, Int>>()
         fun scan(sub: Long, key: String, label: String, perHourX100: Int) {
             if (perHourX100 <= 0) return
             val prev = peak(key, perHourX100)
@@ -60,6 +71,7 @@ object PayMonitor {
             val drop = (prev - perHourX100) * 100 / prev
             if (drop < DROP_PCT || prev - perHourX100 < 100) return
             penalized += sub
+            pts += perHourX100 to prev
             notes += "$label 本次 ${"%.1f".format(perHourX100 / 100.0)}，今日首读 ${"%.1f".format(prev / 100.0)}（降 $drop%）"
         }
         val cs = courses.filter { it.canDo && it.durationMin > 0 }
@@ -72,7 +84,7 @@ object PayMonitor {
         val anything = cs.isNotEmpty() || js.isNotEmpty()
         val allGone = penalized.isNotEmpty() && anything &&
             (cs.isEmpty() || cs.all { it.subEventType in penalized }) && (js.isEmpty() || js.all { it.subEventType in penalized })
-        return Assessment(penalized, notes, allGone)
+        return Assessment(penalized, notes, allGone, points = pts)
     }
 
     /**

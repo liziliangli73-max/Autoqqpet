@@ -1462,6 +1462,37 @@ class DailyStore(context: Context) {
         prefs.edit().remove("claim.kind").remove("claim.name").remove("claim.at").apply()
     }
 
+    // ---- 疲劳降效采样（2026-12-02）----
+
+    /**
+     * 记一条"学工累计 N 分钟时，收益只剩峰值的 X%"。
+     *
+     * 为什么记：求解器里的疲劳分档（0–8h 100% / 8–12h 25% / 12h+ 10%）**没有任何出处**，
+     * 网上也查不到当前版本的数值；而服务器每个档位都会给"本次 vs 今日首读"，那就是实测点。
+     * 按 30 分钟分桶、每桶只留最低值（最能代表该时段的下限），攒几天就能拟合真实曲线。
+     *
+     * 存储格式 `分钟:百分比,分钟:百分比`（按分钟升序，最多 48 桶 = 24 小时）。
+     */
+    fun noteFatigueSample(fatigueMin: Int, ratioPct: Int) {
+        if (fatigueMin < 0 || ratioPct <= 0 || ratioPct >= 100) return   // 只记真的降了的
+        val bucket = fatigueMin / 30 * 30
+        val map = LinkedHashMap<Int, Int>()
+        (prefs.getString("fatigue_samples", "") ?: "").split(',').forEach { e ->
+            val p = e.split(':')
+            if (p.size == 2) {
+                val k = p[0].toIntOrNull(); val v = p[1].toIntOrNull()
+                if (k != null && v != null) map[k] = v
+            }
+        }
+        val old = map[bucket]
+        if (old == null || ratioPct < old) map[bucket] = ratioPct
+        val kept = map.entries.sortedBy { it.key }.takeLast(48)
+        prefs.edit().putString("fatigue_samples", kept.joinToString(",") { "${it.key}:${it.value}" }).apply()
+    }
+
+    /** 采样点原文（诊断输出用）。 */
+    fun fatigueSamples(): String = prefs.getString("fatigue_samples", "") ?: ""
+
     fun pendingId(): String = prefs.getString("pend.id", "") ?: ""
     fun pendingKind(): String = prefs.getString("pend.kind", "") ?: ""
 

@@ -1763,6 +1763,11 @@ class AutoRunner(
         lastPayNotes = pay.notes
         if (pay.notes.isEmpty()) { alerts.clear(Alerts.PAY_TIRED); return }
         log("💤 目录报酬比今日首读低（展示统计，决策已按当前报酬排序）：${pay.notes.joinToString("；")}")
+        // 顺手记采样点：学工累计分钟 + 本次/峰值 比例。攒几天就能反推真实疲劳曲线（见 DailyStore.noteFatigueSample）。
+        if (pay.points.isNotEmpty()) {
+            val fMin = daily.count(io.github.juwanhwang.autoqqpet.pet.DoneLedger.K_SW_SEC) / 60
+            pay.points.forEach { (now, peak) -> if (peak > 0) daily.noteFatigueSample(fMin, now * 100 / peak) }
+        }
         if (pay.allDropped && daily.count(KEY_PAY_TIRED_NOTICE) == 0) {
             daily.increment(KEY_PAY_TIRED_NOTICE)
             alerts.set(Alerts.PAY_TIRED, "今日学工报酬都比早上低了（宠物疲劳），会按当前报酬自动在学工与冒险之间取舍；明天自动恢复。", Alerts.Level.INFO)

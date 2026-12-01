@@ -76,6 +76,26 @@ object RunnerDiagnostics {
                 if (careers.size > 30) appendLine("  …另有 ${careers.size - 30} 条")
             }
         }
+        // 疲劳降效采样（2026-12-02）：求解器的 480/720 三档没有出处，靠这里攒实测点拟合。
+        // 只列已经攒到的点；一个都没有就不占版面。
+        daily.fatigueSamples().takeIf { it.isNotBlank() }?.let { raw ->
+            val pts = raw.split(',').mapNotNull { e ->
+                val p = e.split(':')
+                val m = p.getOrNull(0)?.toIntOrNull(); val r = p.getOrNull(1)?.toIntOrNull()
+                if (m != null && r != null) m to r else null
+            }
+            if (pts.isNotEmpty()) {
+                appendLine("【疲劳采样】共 ${pts.size} 个点（学工分钟→收益占比，每 30 分钟取该段最低）：")
+                appendLine("  " + pts.joinToString("、") { "${it.first}min ${it.second}%" })
+                // 粗拟合：找出第一个明显跌破 90% / 50% / 20% 的位置，作为分档参考
+                fun firstBelow(t: Int): Int? = pts.firstOrNull { it.second < t }?.first
+                val a = firstBelow(90); val b = firstBelow(50); val c = firstBelow(20)
+                if (a != null || b != null || c != null) {
+                    appendLine("  粗拟合：跌破 90% @ ${a ?: "?"}min，跌破 50% @ ${b ?: "?"}min，跌破 20% @ ${c ?: "?"}min")
+                    appendLine("  （当前模型假设 480min 起 25%、720min 起 10%；点越多越准）")
+                }
+            }
+        }
         appendLine("【学园阶段】${stage ?: "?"}")
         appendLine("【当日计数】${daily.snapshot()}")
         appendLine("【今日实收】${daily.rewards().entries.joinToString(" ") { "${it.key}+${it.value}" }.ifBlank { "暂无" }} ｜ 起始金币 ${daily.goldStart()}")
