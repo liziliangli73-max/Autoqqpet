@@ -90,6 +90,11 @@ class AutoRunner(
         private const val ITEM_FAIL_LIMIT = 3
         /** 求解器单类候选保留上限（剪枝用，见 pruneCourses/pruneJobs）。 */
         private const val CAND_KEEP = 6
+        /**
+         * 「先攒钱」一次攒几节课的学费（2026-12-02）：3 天 × 16 节 ≈ 48 节。
+         * 攒钱期间不涨属性，攒太久等于白等；攒够这一批就先回去上课，上完再攒。
+         */
+        private const val SAVE_LESSONS = 48
         /** PK 没有历史样本时的保守金币估计（真机实测单场 41~54）。 */
         private const val DEFAULT_PK_GOLD = 40.0
         /** 确认"没道具"后多久再查一次（道具可能通过签到/每日福利中途获得）。 */
@@ -809,18 +814,25 @@ class AutoRunner(
                 log("🎯 隐藏职业优先：练「${attrCn(target)}」→ ${line.careerName}$doneTxt，" +
                     "还差 $g 点$costTxt（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}）")
 
-                // 「先攒钱」（2026-12-01 用户点的按钮）：金币不够付清剩余全部课程学费时，
-                // 先按金币优先跑，攒够了自动回来继续追属性（这里只是"这次不学"，没有改设置）。
+                // 「先攒钱」（2026-12-01 用户点的按钮）：金币不够时先按金币优先跑，攒够了自动
+                // 回来继续追属性（这里只是"这次不学"，没有改设置）。
+                //
+                // **2026-12-02 改：只攒"接下来几天"的学费，不再要求一次攒完剩余全部课程**。
+                // 原口径（186 节 × 70 = 13320）在真机上要攒 9 天以上——昨天一整天只赚 1165 金币，
+                // 而攒钱期间不涨属性，用户等于白等一周多。改成按 SAVE_LESSONS 攒，攒够就回去上课，
+                // 上完了再攒，滚动推进。
                 if (config.saveGoldOn && lessons > 0) {
                     val feeEach = snap.courses.filter { it.canDo && it.durationMin > 0 }.minOfOrNull { it.fee } ?: 0
                     if (feeEach > 0) {
-                        val need = TuitionPk.needGoldForAllLessons(lessons, feeEach, config.goldReserve)
+                        val want = minOf(lessons, SAVE_LESSONS.toLong())
+                        val need = TuitionPk.needGoldForAllLessons(want, feeEach, config.goldReserve)
                         if (snap.gold < need) {
                             return solverDecisionFor(snap, AutoGoal.GOLD,
                                 "最优调度[隐藏职业优先·先攒钱]：金币 ${snap.gold} / 目标 $need" +
-                                    "（$lessons 节课 × $feeEach + 预留 ${config.goldReserve}），攒够自动回来")
+                                    "（先攒 $want 节 × $feeEach + 预留 ${config.goldReserve}；" +
+                                    "总共还差 $lessons 节，攒够这批就先回去上课），攒够自动回来")
                         }
-                        log("💰 已攒够学费（${snap.gold} ≥ $need），恢复追属性")
+                        log("💰 已攒够这一批学费（${snap.gold} ≥ $need，够 $want 节课），恢复追属性")
                     }
                 }
             }
@@ -856,8 +868,22 @@ class AutoRunner(
         val plan = runCatching { OptimalPlanner.solve(input) }
             .onFailure { log("🧮 最优调度求解失败，退回旧逻辑：${it.message}") }
             .getOrNull()
-        val first = plan?.first ?: return if (plan == null) planner.decide(snap)
-            else Decision(Kind.IDLE, "", "最优调度：今天没有划算的可行安排", cause = "最优·无安排")
+        val first = plan?.first ?: run {
+            if (plan == null) return planner.decide(snap)
+            // 区分"真的没安排"和"快到夜间暂停了"（2026-12-02 真机：01:29 显示"今天没有划算的
+            // 可行安排"，其实是 01:30 就要进夜间暂停、只剩 1 分钟，什么都做不完）。
+            val lt = java.time.LocalTime.now()
+            val nowMin = lt.hour * 60 + lt.minute
+            val left = PauseGate.planningEndMin(
+                nowMin, config.nightPauseStartMin, config.nightPauseEndMin, config.nightPauseOn,
+            ) - nowMin
+            val why = if (config.nightPauseOn && left <= 10) {
+                val hh = "%02d:%02d".format(config.nightPauseStartMin / 60, config.nightPauseStartMin % 60)
+                if (left <= 0) "夜间暂停中（$hh 起），不发包"
+                else "夜间暂停 $hh 开始，只剩 $left 分钟、做不完一趟，先歇着"
+            } else "今天没有划算的可行安排"
+            return Decision(Kind.IDLE, "", "最优调度：$why", cause = "最优·无安排")
+        }
         val goalCn = when (goal) {
             AutoGoal.GOLD -> "金币优先"; AutoGoal.POINTS -> "工分优先"
             AutoGoal.ATTR -> "属性优先"; AutoGoal.HIDDEN -> "隐藏职业优先"

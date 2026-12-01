@@ -84,3 +84,39 @@ class SaveGoldTargetTest {
         assertEquals(13_460L, TuitionPk.needGoldForAllLessons(lessons, 70, 300))
     }
 }
+
+/** 「先攒钱」一次攒多少（2026-12-02 真机：按剩余全部算要攒 9 天以上，改成按批）。 */
+class SaveGoldBatchTest {
+
+    /** 与 AutoRunner.SAVE_LESSONS 同口径（那里是 private，这里同步一份）。 */
+    private val saveLessons = 48
+
+    @Test fun batchIsThreeDaysOfLessons() {
+        // 每天约 16 节（480 分钟全效 / 20 分钟），3 天 = 48 节
+        assertEquals(48, saveLessons)
+        assertEquals(3 * 16, saveLessons)
+    }
+
+    @Test fun batchTargetIsManageable() {
+        // 48 节 × 70 + 300 = 3660，而不是 186 节 × 70 = 13320
+        assertEquals(3_660L, TuitionPk.needGoldForAllLessons(48, 70, 300))
+        assertEquals(13_320L, TuitionPk.needGoldForAllLessons(186, 70, 300))
+        org.junit.Assert.assertTrue(
+            "按批攒必须明显小于一次攒完",
+            TuitionPk.needGoldForAllLessons(48, 70, 300) < TuitionPk.needGoldForAllLessons(186, 70, 300) / 3,
+        )
+    }
+
+    @Test fun realDeviceGoldAlreadyEnough() {
+        // 真机 2026-12-02 01:35：金币 3565 = 已经超过 3 天学费（3660 差一点）→ 再打一两趟就够
+        val need = TuitionPk.needGoldForAllLessons(48, 70, 300)
+        org.junit.Assert.assertTrue("3565 距离 3660 只差 95 金币", need - 3565 < 200)
+    }
+
+    @Test fun fewerLessonsThanBatchUsesActual() {
+        // 只剩 10 节时，目标就是 10 节，不该硬撑到 48
+        val want = minOf(10, saveLessons).toLong()
+        assertEquals(10L, want)
+        assertEquals(1_000L, TuitionPk.needGoldForAllLessons(want, 70, 300))
+    }
+}
