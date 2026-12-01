@@ -90,6 +90,8 @@ class AutoRunner(
         private const val ITEM_FAIL_LIMIT = 3
         /** 求解器单类候选保留上限（剪枝用，见 pruneCourses/pruneJobs）。 */
         private const val CAND_KEEP = 6
+        /** PK 没有历史样本时的保守金币估计（真机实测单场 41~54）。 */
+        private const val DEFAULT_PK_GOLD = 40.0
         private const val ITEM_FAIL_COOLDOWN_MS = 30 * 60 * 1000L
         /** 照顾单轮最多连续补几次（一颗饼干/一块香皂只 +10，与 CareManager.careUntil 的 MAX_ACTIONS 同口径）。 */
         private const val CARE_MAX_ACTIONS = 30
@@ -805,6 +807,12 @@ class AutoRunner(
                     "还差 $g 点$costTxt（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}）")
             }
         }
+        // 学费补足（2026-12-01 用户要求）：目标要上课、还在全效时段、钱不够、PK 还有次数 → 先 PK。
+        // 为什么不让求解器排 PK：pkOnce 是同步阻塞 8.5~10.5 秒的，没法当 DP 的一个动作；
+        // 而它恰好是最划算的补钱方式——一场约 40 金币/8 秒（≈300 金币/分钟），
+        // 打工 10 分钟才 71 金币（≈7 金币/分钟），差 40 倍；用打工凑学费占掉的正是宝贵的全效时段。
+        // 注意位置：放在 HIDDEN 分支**之后**——已全解锁转赚钱时不该再为学费 PK。
+        pkForTuition(snap)?.let { return it }
         return solverDecisionFor(snap, config.autoGoal, null)
     }
 
@@ -1059,6 +1067,39 @@ class AutoRunner(
         val kept = all.sortedByDescending { a -> if (a.cycleMin <= 0) -1.0 else a.evGold / a.cycleMin }.take(3)
         log("✂️ 冒险候选 ${all.size}→${kept.size}（按期望金币/分钟截断）")
         return kept
+    }
+
+    /**
+     * 全效时段内金币不够付学费时，先 PK 补钱（2026-12-01）。
+     *
+     * 触发条件全部满足才会动手：
+     *  - 目标要上课（属性优先 / 隐藏职业优先），金币优先不需要；
+     *  - 还在全效时段（学工累计 < 8 小时）——8 小时后上课本来就只有一折，不值得为它补钱；
+     *  - 手上的钱连**两节课**都不够（留出缓冲，避免每轮都去 PK）；
+     *  - PK 开着、有好友名单、今日次数没用完。
+     *
+     * 收益取 PK 的实收学习值（[DailyStore.learnedGold] 的 `pk` 键），没样本时用保守默认值。
+     */
+    private fun pkForTuition(snap: Snapshot): Decision? {
+        if (!config.autoGoal.attrLike) return null
+        val usable = snap.courses.filter { it.canDo && it.durationMin > 0 }
+        if (usable.isEmpty()) return null
+        val feeEach = usable.minOf { it.fee }
+        if (!TuitionPk.should(
+                gold = snap.gold, feeEach = feeEach, reserveGold = config.goldReserve,
+                pkCount = daily.count("pk"), pkMax = config.pkMaxPerDay,
+                fatigueMin = snap.fatigueMin, pkReady = config.pkOn && friends != null,
+            )
+        ) return null
+        val need = TuitionPk.needGold(feeEach, config.goldReserve)
+        val gain = daily.learnedGold("pk", 1) ?: DEFAULT_PK_GOLD
+        if (gain <= 0) return null
+        return Decision(
+            Kind.PK, "",
+            "学费不够（金币 ${snap.gold} < 需 $need），先 PK 补钱：每场约 ${gain.toInt()} 金币" +
+                "（已 PK ${daily.count("pk")}/${config.pkMaxPerDay} 场）",
+            cause = "最优·补学费",
+        )
     }
 
     private fun decideAdventureOnly(snap: Snapshot): Decision {

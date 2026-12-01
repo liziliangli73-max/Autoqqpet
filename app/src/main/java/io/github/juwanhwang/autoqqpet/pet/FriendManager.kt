@@ -125,6 +125,12 @@ class FriendManager(
         if (o.pkWon == null) PetResult.read { service.story.settlementOutcome(sid, System.currentTimeMillis()) }.getOrNull()?.let { v -> if (!v.empty) o = v }
         daily?.increment("pk")
         if (o.rewards.isNotEmpty()) daily?.addRewards(o.rewards)
+        // 记 PK 的实收金币（2026-12-01）：求解器不知道 PK 存在，决策层要靠这个数判断
+        // "用 PK 补学费值不值"。只记金币；PK 给的其它东西（心情值等）对学费没用。
+        runCatching {
+            val gold = o.rewards.filter { io.github.juwanhwang.autoqqpet.pet.parse.Parsers.cleanRewardName(it.name) == "金币" }.sumOf { it.amount }.toLong()
+            if (gold != 0L) daily?.learnReward("pk", gold, 0)
+        }
         val loot = o.rewards.joinToString(" ") { "${it.name}${if (it.amount >= 0) "+" else ""}${it.amount}" }
         return when (o.pkWon) {
             true -> {
