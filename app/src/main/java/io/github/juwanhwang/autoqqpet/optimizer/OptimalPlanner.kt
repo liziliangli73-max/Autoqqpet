@@ -153,7 +153,12 @@ object OptimalPlanner {
         val first: Act?, val studies: Int, val works: Int, val advs: Int, val feeds: Int, val baths: Int,
     )
 
-    fun solve(inp: Input, maxOffers: Int = MAX_OFFERS, maxLayer: Int = MAX_LAYER, timeBudgetMs: Long = 3000): Plan? {
+    /**
+     * @param timeBudgetMs 单次求解的时间上限。**2026-12-02 从 3 秒放宽到 8 秒**：决策在后台
+     * tick 里跑（用户看不到），多几秒换来更彻底的搜索；配合 AutoRunner.CAND_KEEP 6→10，
+     * 把之前为了"3 秒内一定能算完"而剪掉的候选放回来。
+     */
+    fun solve(inp: Input, maxOffers: Int = MAX_OFFERS, maxLayer: Int = MAX_LAYER, timeBudgetMs: Long = 8000): Plan? {
         if (inp.courses.isEmpty() && inp.jobs.isEmpty() && inp.adventures.isEmpty()) return null
         val horizon = (inp.endMin - inp.nowMin).toDouble()
         if (horizon <= 0) return null

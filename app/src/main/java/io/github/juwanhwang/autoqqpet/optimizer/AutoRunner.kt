@@ -88,8 +88,14 @@ class AutoRunner(
         private const val ADV_NOGOLD_STREAK = 30
         /** 加成道具连败暂停：连续几次算失败、暂停多久（2026-12-01 用户要求防反复失败/风控）。 */
         private const val ITEM_FAIL_LIMIT = 3
-        /** 求解器单类候选保留上限（剪枝用，见 pruneCourses/pruneJobs）。 */
-        private const val CAND_KEEP = 6
+        /**
+         * 求解器单类候选保留上限（剪枝用，见 pruneCourses/pruneJobs）。
+         *
+         * 2026-12-02 从 6 提到 10：6 是为了"3 秒内一定算得完"定的，剪掉的可能正是最优解。
+         * 现在把时间预算一起放宽到 8 秒（见 [OptimalPlanner.solve]）——决策在后台 tick 里跑，
+         * 多等几秒用户察觉不到，但候选多了算得更彻底。
+         */
+        private const val CAND_KEEP = 10
         /**
          * 「先攒钱」一次攒几节课的学费（2026-12-02）：3 天 × 16 节 ≈ 48 节。
          * 攒钱期间不涨属性，攒太久等于白等；攒够这一批就先回去上课，上完再攒。
