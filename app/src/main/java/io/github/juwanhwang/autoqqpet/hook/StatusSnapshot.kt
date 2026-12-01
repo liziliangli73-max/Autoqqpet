@@ -105,7 +105,21 @@ object StatusSnapshot {
         // 原因：config 段依赖 rt.runner?.config，runner 重建的空窗期里 cfg == null，
         // 整段不写 → 界面的进度条会突然消失（用户实测"看不见了"）。这些值本来就在 view 上，
         // 跟 runner 在不在没关系。
-        o.put("hidden_target", v.hiddenTarget)
+        // view.hiddenTarget 要等第一次决策才填；QQ 重启后 view 是空的，卡片会消失一段时间。
+        // 这里按当前三属性**现算**一次（纯函数，不写状态），保证任何时刻都有值可显示。
+        val hiddenTargetNow = v.hiddenTarget.ifEmpty {
+            val a = v.attrs
+            if (a == null) "" else {
+                val line = io.github.juwanhwang.autoqqpet.optimizer.HiddenProgress.nextLine(a, v.hiddenDone)
+                when (line?.attr) {
+                    io.github.juwanhwang.autoqqpet.pet.Attr.STRENGTH -> "力量"
+                    io.github.juwanhwang.autoqqpet.pet.Attr.INTEL -> "智力"
+                    io.github.juwanhwang.autoqqpet.pet.Attr.CHARM -> "魅力"
+                    else -> ""
+                }
+            }
+        }
+        o.put("hidden_target", hiddenTargetNow)
         o.put("hidden_line", v.hiddenLine?.name ?: "")
         o.put("hidden_done", JSONArray().apply { v.hiddenDone.forEach { put(it.name) } })
         o.put("hidden_source", v.hiddenVerdicts[v.hiddenLine]?.source?.name ?: "")

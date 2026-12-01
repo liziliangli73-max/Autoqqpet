@@ -466,14 +466,32 @@ internal fun HiddenCareerCard(
                 )
             }
             Spacer(Modifier.height(Space.sm))
-            Text(
-                when {
-                    gap == 0L -> "属性已达标——接下来靠上课抽奖解锁（每次上课都是一次判定）"
-                    lessons > 60 -> "还差 $gap 点 · 约 $lessons 节课（成本已很高，可考虑先攒钱）"
-                    else -> "还差 $gap 点 · 约 $lessons 节课"
-                },
-                style = AevumType.caption, color = c.inkMuted,
-            )
+            // 「成本已很高」这句话本身带一个可点的「去攒钱」胶囊（2026-12-01 用户反馈：
+            // 之前那句话是纯文字，他一直在点它、点不动）。放在文字旁边，不用往下找按钮。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when {
+                        gap == 0L -> "属性已达标——接下来靠上课抽奖解锁（每次上课都是一次判定）"
+                        lessons > 60 -> "还差 $gap 点 · 约 $lessons 节课"
+                        else -> "还差 $gap 点 · 约 $lessons 节课"
+                    },
+                    style = AevumType.caption, color = c.inkMuted,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (lessons > 60 && !savingGold) {
+                    Spacer(Modifier.width(Space.xs))
+                    Text(
+                        "成本很高，去攒钱 →",
+                        style = AevumType.caption,
+                        color = tint,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(tint.copy(alpha = 0.14f))
+                            .clickable { onToggleSave() }
+                            .padding(horizontal = Space.sm, vertical = 3.dp),
+                    )
+                }
+            }
             if (done.isNotEmpty()) {
                 Spacer(Modifier.height(Space.xs))
                 // done 里是枚举名（STRENGTH/INTEL/CHARM），必须映射成职业名再显示——
