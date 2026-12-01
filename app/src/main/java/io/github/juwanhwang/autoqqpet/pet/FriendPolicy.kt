@@ -21,6 +21,7 @@ class FriendPolicy(context: Context) {
         private const val TAG = "FriendPolicy"
         private const val AUTO_BLACK_DAYS = 3          // 自动拉黑持续天数
         private const val FAIL_THRESHOLD = 3           // 连续失败多少次触发自动拉黑
+        /** PK 开局失败阈值见 [PkOpenFail.LIMIT]。 */
         const val DAY_CAP_PK = 10                       // 每日 PK 上限（保守）
         const val DAY_CAP_VISIT = 20                    // 每日访问上限
         const val DAY_CAP_POKE = 20                     // 每日踩踩上限
@@ -230,7 +231,35 @@ class FriendPolicy(context: Context) {
     fun isEligible(uin: String, selfUin: String?): Boolean {
         if (uin.isEmpty() || uin == selfUin) return false
         if (isAutoBlacklisted(uin)) return false
+        if (pkOpenBlocked(uin)) return false        // 今天开局失败太多次，别再选他
         return listAllows(friendListMode(), friendList(), uin)
+    }
+
+    // ---- PK 开局失败：当天连续 N 次就不再选这个人 ----
+    /**
+     * 记一次「PK 开局失败」（`startPk` 没回 `6900_` 的 storyId：对方拒绝、宠物不在家、
+     * 已有进行中的 PK 等）。和通用 [noteFailure] 分开记，原因：
+     *  - 通用 noteFailure 是 3 次拉黑 3 天，对"今天暂时打不了"太重；
+     *  - 而"打输了"也会走 noteFailure —— 输给强敌是正常结果，不该算失败。
+     * 所以这里单独按天计，连续 [PK_OPEN_FAIL_LIMIT] 次当天跳过，第二天自动恢复。
+     */
+    fun notePkOpenFail(uin: String) {
+        if (uin.isEmpty()) return
+        val day = today()
+        val parts = (prefs.getString("pkopen:$uin", "") ?: "").split(";")
+        val lastDay = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        val hits = PkOpenFail.nextHits(parts.getOrNull(0)?.toIntOrNull() ?: 0, lastDay, day)
+        prefs.edit().putString("pkopen:$uin", "$hits;$day").apply()
+        if (hits >= PkOpenFail.LIMIT) PLog.i(TAG, "⚔️ 好友 $uin 今天 PK 连续 $hits 次开局失败，今天不再选他")
+        syncUp()
+    }
+
+    /** 今天是否因"连续开局失败"跳过这个人（跨天自动失效）。 */
+    fun pkOpenBlocked(uin: String): Boolean {
+        if (uin.isEmpty()) return false
+        val parts = (prefs.getString("pkopen:$uin", "") ?: "").split(";")
+        val day = parts.getOrNull(1)?.toIntOrNull() ?: return false
+        return PkOpenFail.blocked(parts.getOrNull(0)?.toIntOrNull() ?: 0, day, today())
     }
 
     // ---- 自动拉黑（连续失败达阈值）----

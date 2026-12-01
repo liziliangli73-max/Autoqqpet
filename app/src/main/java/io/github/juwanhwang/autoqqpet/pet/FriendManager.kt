@@ -116,7 +116,10 @@ class FriendManager(
         val power = friendPower(opp)
         val sid = PetResult.write { service.story.startPk(opp.uin, opp.petId) }.getOrNull()?.storyId.orEmpty()
         if (!sid.startsWith("6900_")) {
-            log("⚔️ PK 未开成 uin=${opp.uin} sid='$sid'"); policy.noteFailure(opp.uin); policy.rememberPk(opp.uin, false, power); return false
+            log("⚔️ PK 未开成 uin=${opp.uin} sid='$sid'")
+            policy.notePkOpenFail(opp.uin)   // 当天连续 2 次就不再选他（隔天恢复）
+            policy.rememberPk(opp.uin, false, power)
+            return false
         }
         sleepRandom(8_500, 10_500)
         var r: PetResult<StoryOutcome> = PetResult.write { service.story.recall(sid) }
@@ -138,7 +141,9 @@ class FriendManager(
                 log("⚔️ PK「${o.title}」赢 ${opp.displayName}（战力 $power）$loot"); true
             }
             false -> {
-                policy.noteFailure(opp.uin); policy.rememberPk(opp.uin, false, power)
+                // 输给强敌是正常结果，**不**计入"互动失败"（否则连输 3 次会被自动拉黑 3 天）。
+                // 要不要拉黑由用户设置 pk_blacklist_on_loss 决定（下面这段）。
+                policy.rememberPk(opp.uin, false, power)
                 if (pkBlacklistOnLoss()) {
                     val how = policy.excludeForPkLoss(opp.uin)
                     val note = when (how) {
