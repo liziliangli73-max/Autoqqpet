@@ -1304,8 +1304,15 @@ class AutoRunner(
         daily.clearStartClaim()   // 登记已落账（回包直达与推断生效两条路都汇到这里），认领完成使命
         // 学费在开课时由服务器扣下：记进模块自家支出，免得下轮读金币时被当成用户手动消费、下调今日基线
         if (effKind == Kind.STUDY) {
-            val fee = snap.courses.firstOrNull { it.subEventType == raw.subEventType && it.name == raw.name }?.fee ?: 0
+            // 只按 subEventType 匹配，**不再比名字**：raw.name 是服务器原始串（可能带时长/后缀），
+            // CourseInfo.name 是解析后的干净名，之前两个条件 AND 一起用，几乎永远匹配不上 →
+            // 学费没记成"模块支出"，下一轮读金币时被当成"用户手动花掉的"，基线被一节节下调
+            // （2026-12-01 真机：连续 4 次「检测到非模块支出 70 金币」，1916→1620）。
+            val fee = snap.courses.firstOrNull { it.subEventType == raw.subEventType }?.fee
+                ?: snap.courses.filter { it.canDo && it.durationMin > 0 }.minOfOrNull { it.fee }
+                ?: 0
             if (fee > 0) daily.noteModuleGoldSpend(fee)
+            else log("⚠️ 学费记账：没匹配到课程（sub=${raw.subEventType} name=${raw.name.take(12)}），本轮学费未入账")
         }
         // 自动鼓励第 1 次在开工后立刻发（旧版一直如此）；设了 N>1 次时其余由 busy() 按间隔补发
         if (daily.pendingEncourageTarget() > 0) encourageOnce(sid)
