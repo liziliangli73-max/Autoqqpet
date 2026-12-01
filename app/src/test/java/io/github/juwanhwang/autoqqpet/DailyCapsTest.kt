@@ -60,3 +60,28 @@ class DailyCapsTest {
         assertEquals(0L, TaskGapWake.gapMs(0, 20, Random(1)))
     }
 }
+
+/** 结算等待也吃同一套抖动（2026-12-01 用户要求：任务间隔与结算等待都要抖）。 */
+class SettleJitterTest {
+
+    @Test fun settleTenSecondsStaysInRange() {
+        val base = 10_000L
+        repeat(200) {
+            val ms = io.github.juwanhwang.autoqqpet.optimizer.TaskGapWake.jitterMs(base, 20, Random(it.toLong()))
+            assertTrue("结算等待应在 ±20% 内：$ms", ms in 8_000L..12_000L)
+        }
+    }
+
+    @Test fun zeroJitterKeepsExactSettle() {
+        assertEquals(10_000L, io.github.juwanhwang.autoqqpet.optimizer.TaskGapWake.jitterMs(10_000L, 0, Random(1)))
+    }
+
+    @Test fun zeroBaseStaysZero() {
+        assertEquals(0L, io.github.juwanhwang.autoqqpet.optimizer.TaskGapWake.jitterMs(0L, 20, Random(1)))
+    }
+
+    @Test fun clampsTo50Percent() {
+        val ms = io.github.juwanhwang.autoqqpet.optimizer.TaskGapWake.jitterMs(10_000L, 99, Random(3))
+        assertTrue("夹到 ±50%：$ms", ms in 5_000L..15_000L)
+    }
+}

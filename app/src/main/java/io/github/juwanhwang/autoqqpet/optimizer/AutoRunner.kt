@@ -360,7 +360,8 @@ class AutoRunner(
             ?.let { StoryStatus.fillStoryId(it, daily.pendingId(), daily.pendingKind()) }
 
     private fun busy(story: StoryStatus): String {
-        val waitMs = story.remainingSeconds * 1000L + config.settleBufferMs
+        val waitMs = story.remainingSeconds * 1000L +
+            TaskGapWake.jitterMs(config.settleBufferMs, config.gapJitterPct)
         if (daily.pendingId().isEmpty()) daily.setPending(story.storyId, kindTag(story),
             TaskClock.endAt(story.startedAt, story.durationSeconds, System.currentTimeMillis(), story.remainingSeconds), (story.remainingSeconds / 60).toInt(),
             durationSec = story.durationSeconds, name = externalInfo[story.storyId]?.first.orEmpty())
@@ -1300,7 +1301,9 @@ class AutoRunner(
         // 挂记号，并把第一次唤醒提前到检查点——不然短冒险要到到期结算才有 tick，检查窗口早就过了
         val weatherArmed = !finishedAlready && effKind == Kind.ADVENTURE && config.weatherRecallOn
         if (weatherArmed) daily.armWeatherCheck(sid, System.currentTimeMillis() + WEATHER_CHECK_AFTER_MS)
-        val endDelay = (endAt - System.currentTimeMillis()).coerceAtLeast(0) + if (effKind == Kind.ADVENTURE) config.adventureSettleBufferMs else config.settleBufferMs
+        val baseSettle = if (effKind == Kind.ADVENTURE) config.adventureSettleBufferMs else config.settleBufferMs
+        val endDelay = (endAt - System.currentTimeMillis()).coerceAtLeast(0) +
+            TaskGapWake.jitterMs(baseSettle, config.gapJitterPct)
         if (finishedAlready) log("ℹ️ 这一趟在核对时已经结束（出门记录里已有），马上结算")
         val wakeDelay = if (weatherArmed) minOf(endDelay, WEATHER_CHECK_AFTER_MS) else endDelay
         armAt(System.currentTimeMillis() + if (finishedAlready) 3_000L else wakeDelay, if (weatherArmed && wakeDelay < endDelay) "weather-check" else "settle")
@@ -1800,4 +1803,16 @@ internal object TaskGapWake {
 
     fun atMillis(lastEndMs: Long, gapSec: Int, jitterPct: Int = 0, rnd: java.util.Random = java.util.Random()): Long? =
         if (lastEndMs > 0 && gapSec > 0) lastEndMs + gapMs(gapSec, jitterPct, rnd) else null
+
+    /**
+     * 给任意毫秒基数加 ±[jitterPct]% 抖动（2026-12-01）：任务间隔与**结算等待**共用同一套。
+     * 结算等待也要抖的理由一样——固定"到点后整 10 秒去结算"本身就是个可识别的节奏。
+     */
+    fun jitterMs(baseMs: Long, jitterPct: Int, rnd: java.util.Random = java.util.Random()): Long {
+        if (baseMs <= 0L) return 0L
+        val pct = jitterPct.coerceIn(0, 50)
+        if (pct == 0) return baseMs
+        val span = baseMs * pct / 100
+        return (baseMs - span) + (rnd.nextDouble() * 2 * span).toLong()
+    }
 }

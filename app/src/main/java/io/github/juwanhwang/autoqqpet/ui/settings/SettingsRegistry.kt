@@ -272,9 +272,12 @@ object SettingsRegistry {
             action = Backend.SETOPT, unlimitedValue = 0,
         ),
         NumberSetting(
-            K.GAP_JITTER_PCT.key, Group.PLAN, "任务间隔随机抖动", Glyphs.Sliders,
+            K.GAP_JITTER_PCT.key, Group.PLAN, "间隔与结算随机抖动", Glyphs.Sliders,
             unit = "%", range = 0..50, default = id(K.GAP_JITTER_PCT), presets = listOf(0, 10, 20, 40),
-            summary = { n -> if (n <= 0) "固定间隔，节奏规律" else "间隔在 ±$n% 内随机浮动，不那么像脚本" },
+            summary = { n ->
+                if (n <= 0) "任务间隔与结算等待都固定，节奏规律"
+                else "任务间隔与结算等待都在 ±$n% 内随机浮动，不那么像脚本"
+            },
             action = Backend.SETOPT, unlimitedValue = 0,
         ),
         Toggle(
