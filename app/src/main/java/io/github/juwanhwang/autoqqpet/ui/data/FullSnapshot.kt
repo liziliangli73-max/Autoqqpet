@@ -24,6 +24,8 @@ data class FullSnapshot(
     val decision: String?,
     /** 召回相关设置（显式字段，界面不许去解析摘要字符串猜）；旧快照没有就 null。 */
     val config: SnapConfig? = null,
+    /** QQ 进程里加载的模块版本；空=旧版没报。与 BuildConfig.VERSION_NAME 不一致说明需要重启 QQ。 */
+    val moduleVersion: String? = null,
     /** 多日趋势：最近若干天各日的次数与金币变化（2026-12-01）。 */
     val reportHistory: List<HistoryPoint> = emptyList(),
     /**
@@ -197,6 +199,7 @@ data class FullSnapshot(
                 activityText = act?.str("text"),
                 decision = act?.str("decision"),
                 config = o.optJSONObject("config")?.let(::config),
+                moduleVersion = o.str("module_version"),
                 hiddenTargetTop = o.str("hidden_target"),
                 hiddenLineTop = o.str("hidden_line"),
                 hiddenDoneTop = o.optJSONArray("hidden_done")?.let { arr ->

@@ -347,6 +347,26 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
                     }
                 }
             }
+            // 版本不一致提示（2026-12-01）：装了新版但 QQ 没重启时，注入的还是旧代码——
+            // 用户会看到"明明升级了、行为还是老的"。放在最上面，一眼能看到。
+            val loadedVersion = snap.full?.moduleVersion
+            if (!loadedVersion.isNullOrBlank() && loadedVersion != BuildConfig.VERSION_NAME) {
+                item(key = "version_mismatch") {
+                    Staggered(1) {
+                        AevumCard(contentPadding = PaddingValues(Space.lg)) {
+                            Text(
+                                "QQ 里加载的还是 $loadedVersion，当前安装的是 ${BuildConfig.VERSION_NAME}",
+                                style = AevumType.bodyStrong, color = c.danger,
+                            )
+                            Spacer(Modifier.height(Space.xs))
+                            Text(
+                                "请彻底关掉 QQ（从最近任务里划掉）再重新打开，新版本才会生效。",
+                                style = AevumType.caption, color = c.inkMuted,
+                            )
+                        }
+                    }
+                }
+            }
             item(key = "metrics") {
                 Staggered(5) { Metrics(snap, now) }
             }

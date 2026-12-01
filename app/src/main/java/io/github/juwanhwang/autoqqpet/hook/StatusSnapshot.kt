@@ -19,6 +19,9 @@ object StatusSnapshot {
         val cfg = rt.runner?.config
         val o = JSONObject()
         o.put("v", VERSION)
+        // QQ 进程里加载的模块版本（2026-12-01）：界面拿它和自身 BuildConfig.VERSION_NAME 比，
+        // 不一致就说明"装了新版但 QQ 没重启、注入的还是旧代码"——这是最容易踩的坑。
+        o.put("module_version", io.github.juwanhwang.autoqqpet.BuildConfig.VERSION_NAME)
         o.put("at", now)
         o.put("auto_on", rt.autoEnabled)
         o.put("state", rt.lastState)
@@ -110,7 +113,21 @@ object StatusSnapshot {
         val hiddenTargetNow = v.hiddenTarget.ifEmpty {
             val a = v.attrs
             if (a == null) "" else {
-                val line = io.github.juwanhwang.autoqqpet.optimizer.HiddenProgress.nextLine(a, v.hiddenDone)
+                // 兜底计算**必须也合并手动指定**：否则用户勾了"已解锁武术家"，这里仍会按
+                // gap 最小把力量选回来（2026-12-01 真机：卡片显示"武术家·力量 49%"，
+                // 而日志明明是"练智力→造梦师"）。
+                val manual = runCatching {
+                    val sp = rt.settings() ?: return@runCatching emptySet()
+                    buildSet {
+                        if (io.github.juwanhwang.autoqqpet.store.SettingKeys.bool(sp, io.github.juwanhwang.autoqqpet.store.SettingKeys.HIDDEN_DONE_STRENGTH))
+                            add(io.github.juwanhwang.autoqqpet.optimizer.HiddenLine.STRENGTH)
+                        if (io.github.juwanhwang.autoqqpet.store.SettingKeys.bool(sp, io.github.juwanhwang.autoqqpet.store.SettingKeys.HIDDEN_DONE_INTEL))
+                            add(io.github.juwanhwang.autoqqpet.optimizer.HiddenLine.INTEL)
+                        if (io.github.juwanhwang.autoqqpet.store.SettingKeys.bool(sp, io.github.juwanhwang.autoqqpet.store.SettingKeys.HIDDEN_DONE_CHARM))
+                            add(io.github.juwanhwang.autoqqpet.optimizer.HiddenLine.CHARM)
+                    }
+                }.getOrDefault(emptySet())
+                val line = io.github.juwanhwang.autoqqpet.optimizer.HiddenProgress.nextLine(a, v.hiddenDone + manual)
                 when (line?.attr) {
                     io.github.juwanhwang.autoqqpet.pet.Attr.STRENGTH -> "力量"
                     io.github.juwanhwang.autoqqpet.pet.Attr.INTEL -> "智力"
