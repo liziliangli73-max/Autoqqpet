@@ -164,3 +164,45 @@ class HiddenCareerPickTest {
         assertEquals(Attr.STRENGTH, HiddenCareer.pickTarget(a(0, 0, 0)))
     }
 }
+
+/**
+ * 主页进度条用的数（2026-12-01）：当前/目标/百分比。
+ * 用真机数据钉住，避免 UI 和决策两边算得不一样。
+ */
+class HiddenProgressBarTest {
+
+    private fun a(s: Long, i: Long, c: Long) = Attributes(s, i, c)
+
+    @Test fun realDeviceSnapshot() {
+        // 2026-12-01 15:54 真机：力量 1484 / 智力 851 / 魅力 301，练智力
+        val attrs = a(1484, 851, 301)
+        val gap = HiddenCareer.gap(attrs, Attr.INTEL)
+        val need = 851 + gap
+        // 目标 = 2.4 × (1484+301) = 4284；还差 3433
+        assertEquals(3433L, gap)
+        assertEquals(4284L, need)
+        val pct = (851.0 / need * 100).toInt()
+        assertEquals("约 19%", 19, pct)
+    }
+
+    @Test fun freshLineNeedsFullAmount() {
+        // 力量 100、智力 0、魅力 0，练智力：目标 = 2.4×100 = 240，当前 0 → 还差 240
+        val attrs = a(100, 0, 0)
+        assertEquals(240L, HiddenCareer.gap(attrs, Attr.INTEL))
+        assertEquals("进度 0%", 0, (0.0 / 240 * 100).toInt())
+    }
+
+    @Test fun goalGrowsWhenOthersGrow() {
+        // 另外两项涨了，目标跟着涨——这是"偏科"的核心机制，进度条必须反映出来
+        val before = 851 + HiddenCareer.gap(a(1484, 851, 301), Attr.INTEL)
+        val after = 851 + HiddenCareer.gap(a(1484, 851, 501), Attr.INTEL)
+        assertTrue("魅力涨了，智力目标也要涨：$before → $after", after > before)
+        assertEquals(2.4 * (1484 + 301), before.toDouble(), 0.5)
+        assertEquals(2.4 * (1484 + 501), after.toDouble(), 0.5)
+    }
+
+    @Test fun completedShowsZeroGap() {
+        val done = a(50, 600, 50)
+        assertEquals(0L, HiddenCareer.gap(done, Attr.INTEL))
+    }
+}

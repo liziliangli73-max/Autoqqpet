@@ -400,3 +400,81 @@ private fun GoldCurve(points: List<Pair<Long, Long>>, tint: Color, modifier: Mod
         }
     }
 }
+
+/**
+ * 隐藏职业进度条（2026-12-01 用户要求）。
+ *
+ * 目标值不是固定数：`主属性 ≥ 2.4 × 其余两属性之和`，所以**另外两项涨了，目标也跟着涨**。
+ * 这里按当前三属性现算，和 QQ 侧决策用的是同一个公式（[io.github.juwanhwang.autoqqpet.optimizer.HiddenCareer]）。
+ *
+ * 只在「隐藏职业优先」且已挑中某条路时显示；三条全解锁（hiddenTarget 为空）时不显示。
+ */
+@Composable
+internal fun HiddenCareerCard(
+    targetName: String,
+    attrs: FullSnapshot.Attrs?,
+    done: List<String>,
+) {
+    if (targetName.isEmpty() || attrs == null) return
+    val c = Aevum.colors
+    // 公式只在 HiddenCareer 里实现一次，界面不重复写 2.4——两边算得不一样才是最难查的 bug。
+    val attr = when (targetName) {
+        "力量" -> io.github.juwanhwang.autoqqpet.pet.Attr.STRENGTH
+        "智力" -> io.github.juwanhwang.autoqqpet.pet.Attr.INTEL
+        "魅力" -> io.github.juwanhwang.autoqqpet.pet.Attr.CHARM
+        else -> return
+    }
+    val a = io.github.juwanhwang.autoqqpet.pet.Attributes(attrs.strength, attrs.intel, attrs.charm)
+    val target = a.of(attr)
+    val gap = io.github.juwanhwang.autoqqpet.optimizer.HiddenCareer.gap(a, attr)
+    val need = target + gap
+    val ratio = if (need <= 0) 1f else (target.toFloat() / need).coerceIn(0f, 1f)
+    val lessons = if (gap > 0) Math.ceil(gap / 18.0).toLong() else 0L
+    val career = when (targetName) {
+        "力量" -> "武术家"; "智力" -> "造梦师"; "魅力" -> "大明星"; else -> ""
+    }
+    val tint = when (targetName) {
+        "力量" -> c.work; "智力" -> c.study; else -> c.care
+    }
+    val pct = (ratio * 100).toInt()
+
+    Column {
+        SectionLabel("隐藏职业", trailing = {
+            Text(
+                if (gap == 0L) "已达标" else "$pct%",
+                style = AevumType.label, color = if (gap == 0L) c.success else tint,
+            )
+        })
+        AevumCard(contentPadding = PaddingValues(Space.lg)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("$career · $targetName", style = AevumType.bodyStrong, color = c.ink)
+                Spacer(Modifier.weight(1f))
+                Text("$target / $need", style = AevumType.label, color = c.inkMuted)
+            }
+            Spacer(Modifier.height(Space.sm))
+            // 进度条：底槽 + 前景，圆角与卡片风格一致
+            Box(
+                Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.line)
+                    .semantics { contentDescription = "隐藏职业进度 $pct%，当前 $target，目标 $need" },
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(ratio).height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)).background(tint),
+                )
+            }
+            Spacer(Modifier.height(Space.sm))
+            Text(
+                when {
+                    gap == 0L -> "属性已达标——接下来靠上课抽奖解锁（每次上课都是一次判定）"
+                    lessons > 60 -> "还差 $gap 点 · 约 $lessons 节课（成本已很高，可考虑先攒钱）"
+                    else -> "还差 $gap 点 · 约 $lessons 节课"
+                },
+                style = AevumType.caption, color = c.inkMuted,
+            )
+            if (done.isNotEmpty()) {
+                Spacer(Modifier.height(Space.xs))
+                Text("已解锁：${done.joinToString("、")}", style = AevumType.caption, color = c.success)
+            }
+        }
+    }
+}

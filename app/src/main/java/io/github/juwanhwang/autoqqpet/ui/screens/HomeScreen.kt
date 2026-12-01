@@ -355,6 +355,13 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
                     Staggered(6) { AttrsCard(p.attrs, p.exp, snap.attr) }
                 }
             }
+            // 隐藏职业进度条（2026-12-01）：只在「隐藏职业优先」且已挑中某条路时显示。
+            // 放在属性卡下面——它讲的就是"练到什么程度了"。
+            if (snap.autoGoal == "hidden" && snap.hiddenTarget.isNotEmpty()) {
+                item(key = "hidden_progress") {
+                    Staggered(6) { HiddenCareerCard(snap.hiddenTarget, snap.full?.pet?.attrs, snap.hiddenDone) }
+                }
+            }
             snap.full?.today?.let { e ->
                 item(key = "earnings") {
                     Staggered(6) { Column { Spacer(Modifier.height(Space.sm)); EarningsCard(e, earningsHero(snap.mode, snap.autoGoal), snap.attr) } }
