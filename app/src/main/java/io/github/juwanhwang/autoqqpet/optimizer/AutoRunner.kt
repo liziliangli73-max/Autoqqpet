@@ -92,6 +92,8 @@ class AutoRunner(
         private const val CAND_KEEP = 6
         /** PK 没有历史样本时的保守金币估计（真机实测单场 41~54）。 */
         private const val DEFAULT_PK_GOLD = 40.0
+        /** 确认"没道具"后多久再查一次（道具可能通过签到/每日福利中途获得）。 */
+        private const val NO_STOCK_COOLDOWN_MS = 30 * 60_000L
         private const val ITEM_FAIL_COOLDOWN_MS = 30 * 60 * 1000L
         /** 照顾单轮最多连续补几次（一颗饼干/一块香皂只 +10，与 CareManager.careUntil 的 MAX_ACTIONS 同口径）。 */
         private const val CARE_MAX_ACTIONS = 30
@@ -1476,13 +1478,19 @@ class AutoRunner(
                 return
             }
         }
+        // 已知没货就别再发注定失败的请求（2026-12-01 用户说明：135105 = 没有道具）。
+        // 和"连败暂停"分开：没货不是错误，只是暂时没有；道具可能中途获得（签到/每日福利），
+        // 所以只安静跳过、隔一阵再查一次，不发包也不写日志刷屏。
+        if (System.currentTimeMillis() < daily.noStockUntilMs(failKey)) return
 
         runCatching {
             val inv = PetResult.read { service.item.inventory(family) }.getOrNull().orEmpty()
             val stock = inv.firstOrNull { it.count > 0 }
             if (stock == null) {
-                // 背包没有 ≠ 失败：不计数、不暂停
-                log("🍹 任务道具：背包里没有${if (kind == Kind.STUDY) "学习" else "打工"}加成道具，跳过")
+                // 背包没有 ≠ 失败：不计数、不暂停。同样记冷却，省掉每趟一次注定为空的查包。
+                daily.setNoStockUntilMs(failKey, System.currentTimeMillis() + NO_STOCK_COOLDOWN_MS)
+                log("🍹 任务道具：背包里没有${if (kind == Kind.STUDY) "学习" else "打工"}加成道具，" +
+                    "${NO_STOCK_COOLDOWN_MS / 60_000} 分钟内不再查")
                 return
             }
             when (val r = PetResult.write { service.item.use(family, sid) }) {
@@ -1490,14 +1498,21 @@ class AutoRunner(
                     noteItemUseResult(kind, failKey, ok = true, detail = "已用「${stock.name}」")
                     log("🍹 已用一颗${if (kind == Kind.STUDY) "学习" else "打工"}加成道具「${stock.name}」：${r.value}")
                 }
-                is PetResult.Rejected ->
-                    if (r.code == 135109) {
-                        // "本趟已喝过 1 杯" 是正常状态，不是失败，不该计入连败
-                        log("🍹 本趟已喝过 1 杯，跳过（${stock.name}）")
-                    } else {
+                is PetResult.Rejected -> when (r.code) {
+                    // "本趟已喝过 1 杯"：正常状态，不是失败，不该计入连败
+                    135109 -> log("🍹 本趟已喝过 1 杯，跳过（${stock.name}）")
+                    // "没有道具"（2026-12-01 用户确认）：不是失败，只是背包空了。
+                    // 记一个短期冷却，之后不再每趟发这个注定被拒的请求；道具中途获得会自动恢复。
+                    135105 -> {
+                        daily.setNoStockUntilMs(failKey, System.currentTimeMillis() + NO_STOCK_COOLDOWN_MS)
+                        log("🍹 背包里没有${if (kind == Kind.STUDY) "学习" else "打工"}加成道具（服务器 135105），" +
+                            "${NO_STOCK_COOLDOWN_MS / 60_000} 分钟内不再尝试")
+                    }
+                    else -> {
                         noteItemUseResult(kind, failKey, ok = false, detail = r.describe())
                         log("🍹 道具使用被拒：${r.describe()}")
                     }
+                }
                 else -> {
                     noteItemUseResult(kind, failKey, ok = false, detail = r.describe())
                     log("🍹 道具使用未确认：${r.describe()}")

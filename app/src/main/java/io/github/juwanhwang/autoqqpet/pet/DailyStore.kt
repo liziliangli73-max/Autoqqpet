@@ -657,6 +657,14 @@ class DailyStore(context: Context) {
 
     fun banUntilMs(failKey: String): Long = prefs.getLong("$failKey-ban-until", 0L)
 
+    /** 确认"没有道具"之后的冷却到期时刻（0=没在冷却）。和连败暂停分开记。 */
+    fun noStockUntilMs(failKey: String): Long = prefs.getLong("$failKey-nostock-until", 0L)
+
+    fun setNoStockUntilMs(failKey: String, ms: Long) {
+        if (ms > 0) prefs.edit().putLong("$failKey-nostock-until", ms).apply()
+        else prefs.edit().remove("$failKey-nostock-until").apply()
+    }
+
     /** 加成道具的连续失败计数（键自带类型前缀，学习/打工分开计）。 */
     fun itemFailCount(key: String): Int = prefs.getInt("$key-count", 0)
 

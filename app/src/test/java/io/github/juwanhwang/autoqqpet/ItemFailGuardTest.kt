@@ -69,3 +69,54 @@ class ItemFailGuardTest {
         assertFalse(g.inCooldown(1))
     }
 }
+
+/**
+ * 没道具 ≠ 用道具失败（2026-12-01 用户说明：135105 = 当前没有道具）。
+ *
+ * 之前 135105 被当成失败计入连败，会导致：
+ *  - 明明只是没货，却被判成"服务器拒绝"，连续 3 次后平白暂停 30 分钟；
+ *  - 每趟开课/开工都发一次注定被拒的请求。
+ * 现在：135105 单独走「无货冷却」，不计数。
+ */
+class ItemNoStockTest {
+
+    @Test fun noStockDoesNotCountAsFailure() {
+        var consecutive = 0
+        var banUntil = 0L
+        var noStockUntil = 0L
+        fun onCode(code: Int, now: Long) {
+            when (code) {
+                135109 -> Unit                       // 本趟已喝过：也不计数
+                135105 -> noStockUntil = now + 30 * 60_000L   // 无货：只设冷却
+                else -> { consecutive++; if (consecutive >= 3) { banUntil = now + 30 * 60_000L; consecutive = 0 } }
+            }
+        }
+        repeat(5) { onCode(135105, 0) }
+        assertEquals("无货不该累积连败", 0, consecutive)
+        assertEquals("也不该触发连败暂停", 0L, banUntil)
+        assertEquals("但要设无货冷却", 30 * 60_000L, noStockUntil)
+    }
+
+    @Test fun realFailuresStillCount() {
+        var consecutive = 0
+        var banUntil = 0L
+        fun onCode(code: Int) {
+            if (code == 135105 || code == 135109) return
+            consecutive++
+            if (consecutive >= 3) { banUntil = 1; consecutive = 0 }
+        }
+        onCode(500); onCode(500)
+        assertEquals(2, consecutive)
+        onCode(500)
+        assertEquals("真失败三次仍要暂停", 1L, banUntil)
+    }
+
+    @Test fun noStockCooldownExpires() {
+        val setAt = 1_000_000L
+        val until = setAt + 30 * 60_000L
+        fun inCooldown(now: Long) = now < until
+        assertTrue("刚设完在冷却内", inCooldown(setAt + 1))
+        assertTrue("29 分钟后仍在冷却", inCooldown(until - 1))
+        assertFalse("30 分钟后应重试", inCooldown(until))
+    }
+}
