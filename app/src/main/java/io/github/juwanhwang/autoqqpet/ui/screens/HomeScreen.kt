@@ -359,7 +359,19 @@ fun HomeScreen(live: LiveState, onOpen: (Route) -> Unit) {
             // 放在属性卡下面——它讲的就是"练到什么程度了"。
             if (snap.autoGoal == "hidden" && snap.hiddenTarget.isNotEmpty()) {
                 item(key = "hidden_progress") {
-                    Staggered(6) { HiddenCareerCard(snap.hiddenTarget, snap.full?.pet?.attrs, snap.hiddenDone) }
+                    Staggered(6) {
+                        HiddenCareerCard(
+                            targetName = snap.hiddenTarget,
+                            attrs = snap.full?.pet?.attrs,
+                            done = snap.hiddenDone,
+                            savingGold = snap.saveGoldOn,
+                            onToggleSave = {
+                                val next = !snap.saveGoldOn
+                                backend.setToggle("save_gold_on", next, io.github.juwanhwang.autoqqpet.ui.data.Backend.SETOPT)
+                                live.refresh()
+                            },
+                        )
+                    }
                 }
             }
             snap.full?.today?.let { e ->

@@ -160,6 +160,8 @@ object StatusSnapshot {
             // 界面要显示"现在练的是哪个"就必须拿到这个值——UI 进程算不了，
             // 它只能从 pet.attrs 反推，而"挑中"还受"读不到属性时回退"的影响。
             .put("hidden_target", v.hiddenTarget)
+            // 「先攒钱」开关状态：主页卡片按钮要显示当前是不是这个模式
+            .put("save_gold_on", cfg.saveGoldOn)
             // 隐藏职业进度：在练哪条、哪几条已解锁（界面显示"武术家 ✓ / 造梦师 进行中"）
             .put("hidden_line", v.hiddenLine?.name ?: "")
             .put("hidden_done", JSONArray().apply { v.hiddenDone.forEach { put(it.name) } })

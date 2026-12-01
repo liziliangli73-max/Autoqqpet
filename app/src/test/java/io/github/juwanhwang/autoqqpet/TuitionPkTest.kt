@@ -59,3 +59,28 @@ class TuitionPkTest {
         assertEquals(100, TuitionPk.needGold(50, 0))
     }
 }
+
+/** 「先攒钱」的总目标：把剩余全部课程学费一次攒够。 */
+class SaveGoldTargetTest {
+
+    @Test fun allLessonsCost() {
+        // 188 节课 × 70 + 预留 300 = 13460
+        assertEquals(13_460L, TuitionPk.needGoldForAllLessons(188, 70, 300))
+    }
+
+    @Test fun zeroLessonsNeedsOnlyReserve() {
+        assertEquals(300L, TuitionPk.needGoldForAllLessons(0, 70, 300))
+    }
+
+    @Test fun negativeInputsAreClamped() {
+        assertEquals(0L, TuitionPk.needGoldForAllLessons(-5, 70, -100))
+    }
+
+    @Test fun realDeviceNumbers() {
+        // 2026-12-01 15:54 真机：还差 3373 点 ≈ 188 节课，学费 70，预留 300
+        val gap = 3373L
+        val lessons = Math.ceil(gap / 18.0).toLong()
+        assertEquals(188L, lessons)
+        assertEquals(13_460L, TuitionPk.needGoldForAllLessons(lessons, 70, 300))
+    }
+}

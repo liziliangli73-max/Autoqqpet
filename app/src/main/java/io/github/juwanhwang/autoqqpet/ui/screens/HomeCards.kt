@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -414,6 +415,8 @@ internal fun HiddenCareerCard(
     targetName: String,
     attrs: FullSnapshot.Attrs?,
     done: List<String>,
+    savingGold: Boolean,
+    onToggleSave: () -> Unit,
 ) {
     if (targetName.isEmpty() || attrs == null) return
     val c = Aevum.colors
@@ -473,7 +476,30 @@ internal fun HiddenCareerCard(
             )
             if (done.isNotEmpty()) {
                 Spacer(Modifier.height(Space.xs))
-                Text("已解锁：${done.joinToString("、")}", style = AevumType.caption, color = c.success)
+                // done 里是枚举名（STRENGTH/INTEL/CHARM），必须映射成职业名再显示——
+                // 之前直接 joinToString 把 "STRENGTH" 露给用户了（2026-12-01 截图发现）。
+                val names = mapOf("STRENGTH" to "武术家", "INTEL" to "造梦师", "CHARM" to "大明星")
+                Text(
+                    "已解锁：" + done.joinToString("、") { names[it] ?: it },
+                    style = AevumType.caption, color = c.success,
+                )
+            }
+            Spacer(Modifier.height(Space.md))
+            // 「先攒钱」按钮：金币不够付清剩余全部课程学费时，先按金币优先赚，攒够自动回来。
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (savingGold) tint.copy(alpha = 0.14f) else c.line.copy(alpha = 0.5f))
+                    .clickable { onToggleSave() }
+                    .padding(horizontal = Space.md, vertical = Space.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (savingGold) "攒钱中 · 点此恢复追属性" else "先攒钱（攒够学费再专心上课）",
+                    style = AevumType.label,
+                    color = if (savingGold) tint else c.inkMuted,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(if (savingGold) "关闭" else "开启", style = AevumType.caption, color = tint)
             }
         }
     }

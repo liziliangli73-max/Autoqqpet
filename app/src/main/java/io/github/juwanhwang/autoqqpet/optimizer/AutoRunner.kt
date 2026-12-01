@@ -808,6 +808,21 @@ class AutoRunner(
                 val costTxt = if (lessons > 0) "，约 $lessons 节课" + (if (lessons > 60) "（成本已很高）" else "") else ""
                 log("🎯 隐藏职业优先：练「${attrCn(target)}」→ ${line.careerName}$doneTxt，" +
                     "还差 $g 点$costTxt（力量 ${attrs.strength} / 智力 ${attrs.intel} / 魅力 ${attrs.charm}）")
+
+                // 「先攒钱」（2026-12-01 用户点的按钮）：金币不够付清剩余全部课程学费时，
+                // 先按金币优先跑，攒够了自动回来继续追属性（这里只是"这次不学"，没有改设置）。
+                if (config.saveGoldOn && lessons > 0) {
+                    val feeEach = snap.courses.filter { it.canDo && it.durationMin > 0 }.minOfOrNull { it.fee } ?: 0
+                    if (feeEach > 0) {
+                        val need = TuitionPk.needGoldForAllLessons(lessons, feeEach, config.goldReserve)
+                        if (snap.gold < need) {
+                            return solverDecisionFor(snap, AutoGoal.GOLD,
+                                "最优调度[隐藏职业优先·先攒钱]：金币 ${snap.gold} / 目标 $need" +
+                                    "（$lessons 节课 × $feeEach + 预留 ${config.goldReserve}），攒够自动回来")
+                        }
+                        log("💰 已攒够学费（${snap.gold} ≥ $need），恢复追属性")
+                    }
+                }
             }
         }
         // 学费补足（2026-12-01 用户要求）：目标要上课、还在全效时段、钱不够、PK 还有次数 → 先 PK。

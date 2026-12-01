@@ -86,6 +86,8 @@ data class FullSnapshot(
         val hiddenDone: List<String> = emptyList(),
         /** 当前在练那条路的判定依据：GAME_LIST / GAME_REQUIREMENT / FORMULA；空=没有。 */
         val hiddenSource: String? = null,
+        /** 「先攒钱」是否开着（主页隐藏职业卡片的按钮）。 */
+        val saveGoldOn: Boolean = false,
     )
 
     @Immutable
@@ -208,6 +210,7 @@ data class FullSnapshot(
                 (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
             } ?: emptyList(),
             hiddenSource = o.str("hidden_source"),
+            saveGoldOn = o.optBoolean("save_gold_on", false),
         )
 
         private fun pet(o: JSONObject) = PetValues(

@@ -111,6 +111,8 @@ data class RunnerConfig(
      * 自动检测未必读得到真实状态，用户自己最清楚，这里优先于自动检测。
      */
     val hiddenDoneManual: String = "",
+    /** 隐藏职业优先下"先攒钱"：金币不够剩余学费时先按金币优先跑（2026-12-01 用户要求）。 */
+    val saveGoldOn: Boolean = false,
     /** 火花类：自动摸好友（0x96a6，好友心情 +2），名单口径与火花一致。 */
     val patOn: Boolean = false,
     /** 只摸有火花的好友。 */
@@ -196,6 +198,7 @@ data class RunnerConfig(
                 workMaxPerDay = K.int(sp, K.WORK_MAX),
                 gapJitterPct = K.int(sp, K.GAP_JITTER_PCT),
                 restartQqOn = K.bool(sp, K.RESTART_QQ_ON),
+                saveGoldOn = K.bool(sp, K.SAVE_GOLD_ON),
                 hiddenDoneManual = buildString {
                     if (K.bool(sp, K.HIDDEN_DONE_STRENGTH)) append("力量,")
                     if (K.bool(sp, K.HIDDEN_DONE_INTEL)) append("智力,")

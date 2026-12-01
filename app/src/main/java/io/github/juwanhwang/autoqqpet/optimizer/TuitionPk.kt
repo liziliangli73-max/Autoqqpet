@@ -41,4 +41,13 @@ object TuitionPk {
 
     /** 还需要多少金币才算"够上课"。 */
     fun needGold(feeEach: Int, reserveGold: Int): Int = feeEach * LESSONS_BUFFER + reserveGold
+
+    /**
+     * 「先攒钱」需要的总金币：把**剩余全部课程**的学费一次攒够，再加预留金。
+     *
+     * 为什么按全部算：用户点这个按钮的意图是"别一边赚一边学、来回折腾"，
+     * 而是一口气把钱攒够、然后专心上课。按全部算最符合这个意图。
+     */
+    fun needGoldForAllLessons(lessons: Long, feeEach: Int, reserveGold: Int): Long =
+        lessons.coerceAtLeast(0) * feeEach.coerceAtLeast(0) + reserveGold.coerceAtLeast(0)
 }

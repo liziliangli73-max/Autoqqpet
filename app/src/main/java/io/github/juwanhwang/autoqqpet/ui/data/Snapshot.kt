@@ -152,6 +152,8 @@ data class PetSnapshot(
     val hiddenDone: List<String> = emptyList(),
     /** 当前那条路的判定依据（GAME_LIST/GAME_REQUIREMENT/FORMULA）。 */
     val hiddenSource: String = "",
+    /** 「先攒钱」是否开着。 */
+    val saveGoldOn: Boolean = false,
 ) {
     companion object {
         val EMPTY = PetSnapshot(
