@@ -1000,7 +1000,16 @@ class AutoRunner(
         return OptimalPlanner.Input(
             goal = goal,
             endMin = planEndMin,
-            studyMinFactor = when (config.studyBrake) { "full" -> 0.99; "no10" -> 0.24; else -> 0.0 },
+            // 停课线阈值（2026-12-03 修正）：这几个 0.99/0.24 是**旧三档模型**下定的，
+            // 旧模型 480 分钟前都 100%，所以 0.99≈480min(8h)、0.24≈720min(12h)。
+            // 疲劳曲线改实测后（310 起衰减、480 才 25%、750 后 10%），旧阈值全错位：
+            //   full=0.99 实际落在 310 分钟（5.2h）而不是 8h；
+            //   no10=0.24 实际落在约 490 分钟（8.2h）而不是 12h。
+            // 修正：full 保持"只在满效段"（≈310min），no10 改为 0.11（≈720min=12h）。
+            // 停课线阈值（2026-12-03）：用户明确要「full = 学工满 8 小时停课」。
+            // 按实测曲线，480 分钟处收益 = 25%，所以 full 用 0.25（对应 480min = 8h）；
+            // no10 对应 12 小时（720min），实测约 11%。
+            studyMinFactor = when (config.studyBrake) { "full" -> 0.25; "no10" -> 0.11; else -> 0.0 },
             nowMin = lt.hour * 60 + lt.minute,
             fatigueMin = snap.fatigueMin,
             gold = snap.gold, stamina = snap.stamina, clean = snap.clean,

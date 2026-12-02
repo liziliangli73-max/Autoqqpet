@@ -51,7 +51,7 @@ object SettingKeys {
     )
     val STUDY_BRAKE = Def(
         "study_brake", Type.STRING, "no10", "学习停课线",
-        "最优调度属性优先时，学费不打折、收益按疲劳打折：none=不设线，打折也上；full=只在全额时段上课；no10=学工累计满 12 小时进一折时段就停课，是默认",
+        "最优调度属性优先时，学费不打折、收益按疲劳打折：none=不设线，打折也上；full=学工累计满 8 小时就停课；no10=学工累计满 12 小时才停课（默认），属性总量更大",
         choices = listOf("none", "full", "no10"),
     )
     val BISCUIT_PRICE = i("biscuit_price", 5, "饼干单价", "最优调度算账用的饼干单价；游戏改价了就改这里", 0L..1_000_000L)
