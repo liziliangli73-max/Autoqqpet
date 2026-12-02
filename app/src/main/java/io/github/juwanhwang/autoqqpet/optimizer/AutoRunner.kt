@@ -872,6 +872,17 @@ class AutoRunner(
                 }
             }
         }
+        // 「停课线=f全效」在深疲劳下会完全停课（2026-12-02 真机：下午四小时 `学×0`，属性零增长）。
+        // 这不是 bug，是设置语义——但用户容易以为是故障，所以每天提醒一次。
+        if (config.autoGoal.attrLike && config.studyBrake == "full") {
+            val fat = daily.count(io.github.juwanhwang.autoqqpet.pet.DoneLedger.K_SW_SEC) / 60
+            if (fat >= OptimalPlanner.FATIGUE_LINEAR_FROM && daily.count("brake_notice") == 0) {
+                daily.increment("brake_notice")
+                log("⚠️ 学习停课线是「只在全效时段上课」，而全额时段只到 ${OptimalPlanner.FATIGUE_LINEAR_FROM} 分钟；" +
+                    "现在学工已 $fat 分钟，所以求解器按设置完全不排课（只打工）。" +
+                    "想继续堆属性，去设置把「学习停课线」改成 none（打折也上）")
+            }
+        }
         // 学费补足（2026-12-01 用户要求）：目标要上课、还在全效时段、钱不够、PK 还有次数 → 先 PK。
         // 为什么不让求解器排 PK：pkOnce 是同步阻塞 8.5~10.5 秒的，没法当 DP 的一个动作；
         // 而它恰好是最划算的补钱方式——一场约 40 金币/8 秒（≈300 金币/分钟），
