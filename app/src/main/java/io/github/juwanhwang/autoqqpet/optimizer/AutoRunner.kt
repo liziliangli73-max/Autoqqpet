@@ -101,6 +101,11 @@ class AutoRunner(
          * 攒钱期间不涨属性，攒太久等于白等；攒够这一批就先回去上课，上完再攒。
          */
         private const val SAVE_LESSONS = 48
+        /**
+         * 攒够后的滞回额度（2026-12-02）：金币跌到「目标 − 这个数」以下才重新攒。
+         * 700 = 10 节课的学费，够连上大半天不会因为一次课就掉回攒钱模式。
+         */
+        private const val SAVE_GOLD_HYSTERESIS = 700
         /** PK 没有历史样本时的保守金币估计（真机实测单场 41~54）。 */
         private const val DEFAULT_PK_GOLD = 40.0
         /** 确认"没道具"后多久再查一次（道具可能通过签到/每日福利中途获得）。 */
@@ -832,14 +837,32 @@ class AutoRunner(
                     if (feeEach > 0) {
                         val want = minOf(lessons, SAVE_LESSONS.toLong())
                         val need = TuitionPk.needGoldForAllLessons(want, feeEach, config.goldReserve)
-                        if (snap.gold < need) {
-                            return solverDecisionFor(snap, AutoGoal.GOLD,
-                                "最优调度[隐藏职业优先·先攒钱]：金币 ${snap.gold} / 目标 $need" +
-                                    "（先攒 $want 节 × $feeEach + 预留 ${config.goldReserve}；" +
-                                    "总共还差 $lessons 节，攒够这批就先回去上课），攒够自动回来")
+                        // 滞回（2026-12-02）：攒够后要等金币跌到 need - HYSTERESIS 以下才重新攒。
+                        // 不加的话每上 1 节课（-70）就跌破目标、去打工（+71）、又攒够、又上课，
+                        // 20 分钟一个来回（真机 06:30~11:02 切了 10 次）。
+                        val armed = daily.saveGoldArmed()
+                        if (!armed) {
+                            if (snap.gold < need) {
+                                return solverDecisionFor(snap, AutoGoal.GOLD,
+                                    "最优调度[隐藏职业优先·先攒钱]：金币 ${snap.gold} / 目标 $need" +
+                                        "（先攒 $want 节 × $feeEach + 预留 ${config.goldReserve}；" +
+                                        "总共还差 $lessons 节，攒够这批就先回去上课），攒够自动回来")
+                            }
+                            daily.setSaveGoldArmed(true)
+                            log("💰 已攒够这一批学费（${snap.gold} ≥ $need，够 $want 节课），开始连续上课；" +
+                                "跌到 ${need - SAVE_GOLD_HYSTERESIS} 以下再重新攒")
+                        } else {
+                            val reArmAt = need - SAVE_GOLD_HYSTERESIS
+                            if (snap.gold <= reArmAt) {
+                                daily.setSaveGoldArmed(false)
+                                log("💰 金币 ${snap.gold} 已跌到 $reArmAt 以下，重新开始攒学费")
+                                return solverDecisionFor(snap, AutoGoal.GOLD,
+                                    "最优调度[隐藏职业优先·先攒钱]：金币 ${snap.gold} / 重新攒到 $need，攒够自动回来")
+                            }
                         }
-                        log("💰 已攒够这一批学费（${snap.gold} ≥ $need，够 $want 节课），恢复追属性")
                     }
+                } else {
+                    daily.setSaveGoldArmed(false)   // 关掉攒钱开关就清掉滞回标记
                 }
             }
         }

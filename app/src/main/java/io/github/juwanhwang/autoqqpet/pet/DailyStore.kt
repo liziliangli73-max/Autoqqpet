@@ -1462,6 +1462,19 @@ class DailyStore(context: Context) {
         prefs.edit().remove("claim.kind").remove("claim.name").remove("claim.at").apply()
     }
 
+    // ---- 「先攒钱」的滞回标记（2026-12-02）----
+
+    /**
+     * 已经攒够这一批学费了吗。
+     *
+     * 为什么需要：不加滞回会**每 20 分钟在"攒钱"和"上课"之间来回横跳**——
+     * 真机日志：06:30 攒够 3865 → 上节课花 70 → 掉到 3660 以下 → 又去打工赚 71 →
+     * 又攒够 → 又上课……一天切了十几次。有了这个标记，攒够后要等金币跌到
+     * `目标 - 滞回` 以下才重新攒，中间可以连续上十几节课。
+     */
+    fun saveGoldArmed(): Boolean = prefs.getBoolean("save_gold_armed", false)
+    fun setSaveGoldArmed(v: Boolean) { prefs.edit().putBoolean("save_gold_armed", v).apply() }
+
     // ---- 疲劳降效采样（2026-12-02）----
 
     /**
