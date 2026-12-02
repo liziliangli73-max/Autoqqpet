@@ -154,7 +154,11 @@ object OptimalPlanner {
             // **480 分钟之后**：实测 510 / 570 分钟都还是 25%，**不再下降**。
             // fork.30 曾假设继续线性降到 720 分钟 10%，导致求解器以为"深疲劳上课不划算"、
             // 整天只排打工（2026-12-02 下午 14:39 起 `学×0 工×12`）。实测就是平的 25%。
-            overlap(fromFatigue, fromFatigue + durMin, 480, Int.MAX_VALUE) * 0.25
+            // 480–570 分钟实测仍是平的 25%（510/570 两个点），570 之后才开始缓降：
+            // 600min 23%、660min 17%，拟合斜率约 -0.09%/分钟，到 720 分钟约 12%。
+            overlap(fromFatigue, fromFatigue + durMin, 480, 570) * 0.25 +
+            linear(570, 720, 0.25, 0.12) +
+            overlap(fromFatigue, fromFatigue + durMin, 720, Int.MAX_VALUE) * 0.12
         return weighted / durMin
     }
 
