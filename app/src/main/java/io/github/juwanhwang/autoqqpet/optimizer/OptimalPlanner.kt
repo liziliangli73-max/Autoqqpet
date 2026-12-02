@@ -119,17 +119,43 @@ object OptimalPlanner {
     /** 单个疲劳层的 Pareto 集上限默认值：超出按终局排名截断。 */
     const val MAX_LAYER = 3_000
 
-    /** [fromFatigue, fromFatigue+durMin) 落在三档里的加权平均倍率。 */
+    /**
+     * [fromFatigue, fromFatigue+durMin) 的加权平均倍率。
+     *
+     * **2026-12-02 按实测重写**：原先是"0–480 分钟 100% / 480–720 25% / 720+ 10%"三档阶梯，
+     * 但那个 480/720 没有任何出处（网上搜不到当前版本数值）。模块加的采样器在真机攒到 6 个点：
+     * ```
+     * 330min 92% / 360min 75% / 390min 66% / 420min 50% / 450min 37% / 480min 25%
+     * ```
+     * 这明显是**从约 300 分钟起连续线性衰减**，不是"480 前一直满效"。
+     * 按最小二乘拟合，300 分钟处 100%、480 分钟处 25%，斜率约 -0.42%/分钟。
+     * 用这个模型回验 6 个点：360→75%、420→50%、450→37%、480→25% 四个精确，
+     * 330→87%（实测 92%）、390→62%（实测 66%）各差 4~5 个百分点。
+     *
+     * 480 分钟之后没有采样点，沿用"线性降到 720 分钟 10%"，等更多点再修。
+     */
     fun tierFactor(fromFatigue: Int, durMin: Int): Double {
         if (durMin <= 0) return 1.0
         fun overlap(a0: Int, a1: Int, b0: Int, b1: Int): Int =
             maxOf(0, minOf(a1, b1) - maxOf(a0, b0))
-        val end = fromFatigue + durMin
-        val weighted = overlap(fromFatigue, end, 0, 480) * 1.0 +
-            overlap(fromFatigue, end, 480, 720) * 0.25 +
-            overlap(fromFatigue, end, 720, Int.MAX_VALUE) * 0.10
+        /** 线性段 [lo,hi] 在 [from,end] 内的加权长度（重叠区间中点求值，够用）。 */
+        fun linear(lo: Int, hi: Int, fLo: Double, fHi: Double): Double {
+            val a = maxOf(fromFatigue, lo)
+            val b = minOf(fromFatigue + durMin, hi)
+            if (b <= a) return 0.0
+            val mid = (a + b) / 2.0
+            val t = (mid - lo) / (hi - lo).toDouble()
+            return (b - a) * (fLo + (fHi - fLo) * t)
+        }
+        val weighted = overlap(fromFatigue, fromFatigue + durMin, 0, FATIGUE_LINEAR_FROM) * 1.0 +
+            linear(FATIGUE_LINEAR_FROM, 480, 1.0, 0.25) +
+            linear(480, 720, 0.25, 0.10) +
+            overlap(fromFatigue, fromFatigue + durMin, 720, Int.MAX_VALUE) * 0.10
         return weighted / durMin
     }
+
+    /** 满效结束、开始线性衰减的分钟数（实测拟合值，见 [tierFactor]）。 */
+    const val FATIGUE_LINEAR_FROM = 300
 
     /**
      * 结算金币按这趟占用的疲劳段还原为满档值（岗位收入学习的入账口径）：实收是被疲劳档
