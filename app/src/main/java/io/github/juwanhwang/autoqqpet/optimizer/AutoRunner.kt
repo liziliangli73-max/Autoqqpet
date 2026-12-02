@@ -634,8 +634,14 @@ class AutoRunner(
         val kind = kindHint.ifEmpty { if (storyId == daily.pendingId()) daily.pendingKind() else "" }
         val sub = if (storyId == daily.pendingId()) daily.pendingSub() else 0L
         val expected = if (storyId == daily.pendingId()) daily.pendingExpected() else 0
-        val s = if (pre != null && pre.rewards.isNotEmpty()) io.github.juwanhwang.autoqqpet.pet.Settlement(storyId, emptyList(), pre.rewards)
+        val raw = if (pre != null && pre.rewards.isNotEmpty()) io.github.juwanhwang.autoqqpet.pet.Settlement(storyId, emptyList(), pre.rewards)
         else PetResult.read { service.story.settlementView(storyId, System.currentTimeMillis()) }.getOrNull() ?: return
+        // **按种类过滤奖励**（2026-12-02 用户截图确认）：游戏里一次结算只显示一趟的奖励——
+        // 打工是「工分+金币+看视频」、学习是「学分+智力」，不会有交叉。
+        // 但 `settlementView` 有时返回的是"最近一次结算"（上一趟的），于是日志里出现
+        // `kind=study ... rewards=学分:20,智力:20,工分:10,金币:71` 这种混合，
+        // 导致今日实收虚高、实收校准的样本被污染。
+        val s = if (kind.isEmpty()) raw else raw.copy(rewards = SettlementFilter.apply(kind, raw.rewards))
         io.github.juwanhwang.autoqqpet.pet.FatigueText.detect(*s.narrative.toTypedArray())?.let { noteTiredText(sub, it, "结算叙事") }
         // 结构化结算记录：一行一趟、自带 id/种类/金币，事后解析不用再靠上下文给“实收”行配对（2026-10-17 分析全天日志时的教训）
         log("🧾 结算记录 id=$storyId kind=${kind.ifEmpty { "?" }} name=\"${pre?.name ?: ""}\" gold=${s.gold} rewards=" + s.rewards.joinToString(",") { "${it.name}:${it.amount}" })
