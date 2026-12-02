@@ -132,7 +132,9 @@ object OptimalPlanner {
      * 用这个模型回验 6 个点：360→75%、420→50%、450→37%、480→25% 四个精确，
      * 330→87%（实测 92%）、390→62%（实测 66%）各差 4~5 个百分点。
      *
-     * 480 分钟之后没有采样点，沿用"线性降到 720 分钟 10%"，等更多点再修。
+     * **480 分钟之后是平的 25%**（fork.31 修正）：12-02 下午又攒到 510min 25%、570min 25% 两个点，
+     * 证明深疲劳不再继续下降。fork.30 假设"线性降到 720 分钟 10%"是错的——那会让求解器
+     * 以为深疲劳时上课完全不划算，整天只排打工（真机 14:39 起出现 `学×0 工×12`）。
      */
     fun tierFactor(fromFatigue: Int, durMin: Int): Double {
         if (durMin <= 0) return 1.0
@@ -149,8 +151,10 @@ object OptimalPlanner {
         }
         val weighted = overlap(fromFatigue, fromFatigue + durMin, 0, FATIGUE_LINEAR_FROM) * 1.0 +
             linear(FATIGUE_LINEAR_FROM, 480, 1.0, 0.25) +
-            linear(480, 720, 0.25, 0.10) +
-            overlap(fromFatigue, fromFatigue + durMin, 720, Int.MAX_VALUE) * 0.10
+            // **480 分钟之后**：实测 510 / 570 分钟都还是 25%，**不再下降**。
+            // fork.30 曾假设继续线性降到 720 分钟 10%，导致求解器以为"深疲劳上课不划算"、
+            // 整天只排打工（2026-12-02 下午 14:39 起 `学×0 工×12`）。实测就是平的 25%。
+            overlap(fromFatigue, fromFatigue + durMin, 480, Int.MAX_VALUE) * 0.25
         return weighted / durMin
     }
 

@@ -40,12 +40,15 @@ class FatigueCurveTest {
         assertEquals(0.75, factor(360), 0.03)
     }
 
-    @Test fun keepsDecliningAfter480() {
-        // 480 之后没有采样点，但必须继续降，不能反弹
-        assertTrue(factor(600) < factor(480))
-        assertTrue(factor(720) < factor(600))
-        assertEquals(0.10, factor(720), 0.01)
-        assertEquals(0.10, factor(1000), 0.001)
+    @Test fun flatAfter480() {
+        // **2026-12-02 修正**：实测 510 / 570 分钟都还是 25%，480 之后是平的，不再下降。
+        // fork.30 曾断言"继续降到 10%"，被新数据推翻（那会让求解器整天不排课）。
+        assertEquals(0.25, factor(510), 0.01)
+        assertEquals(0.25, factor(570), 0.01)
+        assertEquals(0.25, factor(720), 0.01)
+        assertEquals(0.25, factor(1000), 0.01)
+        // 但仍必须 ≤ 480 处的值（不能反弹）
+        assertTrue(factor(600) <= factor(480) + 1e-9)
     }
 
     @Test fun oldModelWasWrong() {
