@@ -954,7 +954,9 @@ class AutoRunner(
             return Decision(Kind.FEED, "biscuit", "$prefix：先补体力（${snap.stamina} < 需 ${costs.first}）再开工", cause = "最优·先照顾")
         if (costs != null && snap.clean < costs.second)
             return Decision(Kind.BATH, "soap", "$prefix：先补清洁（${snap.clean} < 需 ${costs.second}）再开工", cause = "最优·先照顾")
-        return Decision(kind, first.name, "$prefix：${plan.summary}", sub = first.sub, cause = "最优·" + (note?.let { "隐藏职业优先·已解锁" } ?: goalCn))
+        // 学费在决策时就固定下来（课程可能随学园阶段升级下架，开课时再查会查不到）
+        val fee = if (kind == Kind.STUDY) snap.courses.firstOrNull { it.subEventType == first.sub }?.fee ?: 0 else 0
+        return Decision(kind, first.name, "$prefix：${plan.summary}", sub = first.sub, cause = "最优·" + (note?.let { "隐藏职业优先·已解锁" } ?: goalCn), fee = fee)
     }
 
     /**
@@ -1385,11 +1387,11 @@ class AutoRunner(
         daily.clearStartClaim()   // 登记已落账（回包直达与推断生效两条路都汇到这里），认领完成使命
         // 学费在开课时由服务器扣下：记进模块自家支出，免得下轮读金币时被当成用户手动消费、下调今日基线
         if (effKind == Kind.STUDY) {
-            // 只按 subEventType 匹配，**不再比名字**：raw.name 是服务器原始串（可能带时长/后缀），
-            // CourseInfo.name 是解析后的干净名，之前两个条件 AND 一起用，几乎永远匹配不上 →
-            // 学费没记成"模块支出"，下一轮读金币时被当成"用户手动花掉的"，基线被一节节下调
-            // （2026-12-01 真机：连续 4 次「检测到非模块支出 70 金币」，1916→1620）。
-            val fee = snap.courses.firstOrNull { it.subEventType == raw.subEventType }?.fee
+            // **优先用决策时带过来的 d.fee**（2026-12-03）：学园阶段升级后旧课程会下架，
+            // 这时按 subEventType 反查目录必然查不到（12-03 07:49 又出现「非模块支出 70」）。
+            // d.fee 是决策那一刻从当时的目录算出来的，一定准。查不到才回落原逻辑。
+            val fee = d.fee.takeIf { it > 0 }
+                ?: snap.courses.firstOrNull { it.subEventType == raw.subEventType }?.fee
                 ?: snap.courses.filter { it.canDo && it.durationMin > 0 }.minOfOrNull { it.fee }
                 ?: 0
             if (fee > 0) daily.noteModuleGoldSpend(fee)
