@@ -103,23 +103,18 @@ class KeepAliveService : Service() {
     private var lastReminder = ""
     /** 上次重启 QQ 的时刻（冷却用，防反复重启）。 */
     private var lastRestartAt = 0L
-    /** 上一次发出去的常驻通知文本与健康度：没变就不重发（issue #34，见 [WakePolicy.shouldRepost]）。 */
-    private var lastNotifText: String? = null
-    private var lastNotifHealthy: Boolean? = null
 
     /**
-     * ticker：只在「该看一眼」时醒。间隔按健康度自适应（[WakePolicy.nextTickDelayMs]），
-     * 循环健康时 60s 一次，不健康才回到 15s 一次。
+     * ticker：固定 15 秒一轮。
      *
      * [watchdog] 每轮都要跑：它的健康分支负责把 [reviveAttempts] 与「本次事故已提醒」清零，
-     * 跳过就会让下一次故障在第 1 次尝试就误报。它自己很轻（读几个内存字段就返回），
-     * 省电靠的是不再常驻持锁 + 通知不重发。
+     * 跳过就会让下一次故障在第 1 次尝试就误报。
      */
     private val ticker = object : Runnable {
         override fun run() {
             updateNotification()
             watchdog()
-            handler.postDelayed(this, WakePolicy.nextTickDelayMs(loopHealthy()))
+            handler.postDelayed(this, 15_000)
         }
     }
 
@@ -129,34 +124,21 @@ class KeepAliveService : Service() {
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "autoqqpet:keepalive")
         wakeLock.setReferenceCounted(false)
-        // 不再常驻持锁：旧版一启动就 acquire(10min) 并在每 15s 的刷新里续期，
-        // 等于托管期间 CPU 永不深睡（issue #34 的耗电主因）。锁只在 [withWake] 里临时拿。
+        wakeLock.acquire(10 * 60 * 1000L /*10min cap, 循环续期*/)
         startForeground(NOTIF_ID, build("启动中…", false))
         handler.post(ticker)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        wakeLock.let { if (!it.isHeld) it.acquire(10 * 60 * 1000L) }
         updateNotification()
         // 模块侧兜底闹钟到点：Doze 下 Handler 可能没走，这里补跑一次看门狗（只会补发 tick，不碰界面）
         if (intent?.action == ACTION_CHECK) withWake { watchdog() }
         return START_STICKY
     }
 
-    /**
-     * 只在真要动手时持锁（唤 QQ 进程 / 补广播 / 排兜底闹钟），完事立刻放。
-     * 旧版常驻持锁是 issue #34「一天耗电 350%」的主因；准点唤醒本来就靠 QQ 进程自己的
-     * AlarmManager 闹钟（Doze 下也放行），不靠这把锁。
-     */
-    private inline fun <T> withWake(block: () -> T): T {
-        val acquired = runCatching {
-            if (!wakeLock.isHeld) { wakeLock.acquire(WakePolicy.ACTION_LOCK_MS); true } else false
-        }.getOrDefault(false)
-        try {
-            return block()
-        } finally {
-            if (acquired) runCatching { if (wakeLock.isHeld) wakeLock.release() }
-        }
-    }
+    /** 唤醒锁由 [onCreate] / [updateNotification] 常驻续期；这里只是动作段的入口。 */
+    private inline fun <T> withWake(block: () -> T): T = block()
 
     /**
      * 模块侧兜底闹钟（A）：在 QQ 排的下次唤醒之后 [OVERDUE_SEC] 秒醒一次做看门狗检查。
@@ -188,16 +170,11 @@ class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun updateNotification() {
+        if (!wakeLock.isHeld) wakeLock.acquire(10 * 60 * 1000L)
         armOverdueCheck()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ok = loopHealthy()
-        // 文本/健康度没变就不重发：旧版每 15 秒无条件 notify 一次，息屏时白白唤醒系统通知服务
-        val text = StatusStore.status
-        if (WakePolicy.shouldRepost(lastNotifText, lastNotifHealthy, text, ok)) {
-            lastNotifText = text
-            lastNotifHealthy = ok
-            nm.notify(NOTIF_ID, build(text, ok))
-        }
+        nm.notify(NOTIF_ID, build(StatusStore.status, ok))
         if (ok) nm.cancel(ALERT_NOTIF_ID)   // 已接回循环就把红色提醒掉，不积垃圾通知
         syncReminder(nm)
         syncSparkAlerts(nm)

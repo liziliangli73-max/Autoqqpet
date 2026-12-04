@@ -174,8 +174,6 @@ data class FullSnapshot(
         val alarmKind: String? = null,
         val exactAlarmOk: Boolean? = null,
         val lastTickAt: Long = 0,
-        /** 广告组件的来源（`known:类名` / `scan:类名` / `不可用：原因`）；null=旧版没报。 */
-        val adComponent: String? = null,
     )
 
     companion object {
@@ -343,7 +341,6 @@ data class FullSnapshot(
             alarmKind = o?.str("alarm_kind"),
             exactAlarmOk = if (o == null || !o.has("exact_alarm_ok") || o.isNull("exact_alarm_ok")) null else o.optBoolean("exact_alarm_ok"),
             lastTickAt = o?.optLong("last_tick_at", 0) ?: 0,
-            adComponent = o?.str("ad_component"),
         )
 
         private fun rewards(o: JSONObject?): List<Pair<String, Long>> {
